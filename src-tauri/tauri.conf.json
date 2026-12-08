@@ -1,6 +1,6 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
-  "productName": "BETTERTRADES",
+  "productName": "DIRRTRADES",
   "version": "1.0.5",
   "identifier": "com.eleventrades.bettertrades",
   "build": {
@@ -13,7 +13,7 @@
     "windows": [
       {
         "label": "bettertrades",
-        "title": "BETTERTRADES",
+        "title": "DIRRTRADES",
         "dataDirectory": "data",
         "width": 1280,
         "height": 820,

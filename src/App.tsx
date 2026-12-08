@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Bold,
   AlertTriangle,
@@ -33,6 +33,8 @@ import {
   RefreshCw,
   Cable,
   X,
+  Cloud,
+  LogOut,
 } from "lucide-react";
 import {
   Area,
@@ -49,7 +51,20 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { invoke } from "@tauri-apps/api/core";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import bettertradesLogo from "./assets/bettertrades-logo.png";
+import dirrtradesLogo from "./assets/dirrtrades-logo.svg";
+import {
+  fetchCloudJournal,
+  hasLocalJournal,
+  JOURNAL_CHANGE_EVENT,
+  mergeJournals,
+  readLocalJournal,
+  saveCloudJournal,
+  writeLocalJournal,
+  type CloudJournal,
+  type JournalSnapshot,
+} from "./lib/journalCloud";
+import { isCloudConfigured, supabase } from "./lib/supabase";
+import { useJournalCloudSync } from "./lib/useJournalCloudSync";
 
 const XLogo = () => (
   <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
@@ -120,6 +135,9 @@ type Trade = {
   mt5PositionId?: string;
   mt5Timestamp?: number;
   importedFrom?: "MT5";
+  accountId?: string;
+  notionPageId?: string;
+  updatedAt?: string;
 };
 type AppSettings = {
   accountName: string;
@@ -132,13 +150,44 @@ type AppSettings = {
   mt5Equity?: number;
   mt5Login?: string;
   mt5Server?: string;
+  notionDatabaseId?: string;
+  notionAutoSync?: boolean;
 };
+type NotionSyncResult = {
+  trades: Array<Trade & { accountName?: string; strategyName?: string }>;
+  accountNames: string[];
+  createdInNotion: number;
+  updatedInNotion: number;
+  importedFromNotion: number;
+};
+type TradingAccount = {
+  id: string;
+  name: string;
+  accountSize: number;
+  defaultRiskPercent: number;
+  mt5Balance?: number;
+  mt5Equity?: number;
+  mt5Login?: string;
+  mt5Server?: string;
+};
+const accountFromSettings = (settings: AppSettings): TradingAccount => ({
+  id: "main",
+  name: settings.accountName,
+  accountSize: settings.accountSize,
+  defaultRiskPercent: settings.defaultRiskPercent,
+  mt5Balance: settings.mt5Balance,
+  mt5Equity: settings.mt5Equity,
+  mt5Login: settings.mt5Login,
+  mt5Server: settings.mt5Server,
+});
 type Mt5SyncResult = { found: boolean; path: string; content: string; modifiedAt?: number };
 type Mt5Import = Omit<Trade, "id" | "strategyId" | "followedRules" | "emotion" | "notes">;
 const uid = () => crypto.randomUUID(),
   localDateKey = (date = new Date()) =>
     `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`,
   today = localDateKey();
+const isTauriRuntime = () =>
+  typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 const defaultStrategy: Strategy = {
   id: "breakout",
   name: "Opening Range Breakout",
@@ -245,7 +294,10 @@ function useStored<T>(key: string, initial: T) {
       return initial;
     }
   });
-  useEffect(() => localStorage.setItem(key, JSON.stringify(v)), [key, v]);
+  useEffect(() => {
+    localStorage.setItem(key, JSON.stringify(v));
+    window.dispatchEvent(new Event(JOURNAL_CHANGE_EVENT));
+  }, [key, v]);
   return [v, setV] as const;
 }
 const journalKeys = [
@@ -256,13 +308,16 @@ const journalKeys = [
   "tj-trades",
   "tj-strategies",
   "tj-weekly-reviews",
+  "tj-accounts",
+  "tj-active-account",
+  "tj-deleted-trade-ids",
   "tj-settings",
 ];
 async function backupJournalData() {
   const path = await save({
-    title: "Back up BETTERTRADES",
-    defaultPath: `BETTERTRADES-backup-${today}.bettertrades`,
-    filters: [{ name: "BETTERTRADES backup", extensions: ["bettertrades"] }],
+    title: "Back up DIRRTRADES",
+    defaultPath: `DIRRTRADES-backup-${today}.bettertrades`,
+    filters: [{ name: "DIRRTRADES backup", extensions: ["bettertrades"] }],
   });
   if (!path) return false;
   const data = Object.fromEntries(
@@ -280,9 +335,9 @@ async function backupJournalData() {
 }
 async function restoreJournalData() {
   const path = await open({
-    title: "Restore BETTERTRADES",
+    title: "Restore DIRRTRADES",
     multiple: false,
-    filters: [{ name: "BETTERTRADES backup", extensions: ["bettertrades"] }],
+    filters: [{ name: "DIRRTRADES backup", extensions: ["bettertrades"] }],
   });
   if (!path || Array.isArray(path)) return false;
   const payload = await invoke<string>("restore_data", { path });
@@ -422,7 +477,17 @@ function PsychologyPrompt() {
   );
 }
 
-export default function App() {
+function JournalApp({
+  cloudEmail,
+  cloudStatus,
+  onSyncNow,
+  onSignOut,
+}: {
+  cloudEmail?: string;
+  cloudStatus?: string;
+  onSyncNow?: () => void;
+  onSignOut?: () => Promise<void>;
+}) {
   const [page, setPage] = useState<Page>("Overview"),
     [theme, setTheme] = useStored<"light" | "dark">("tj-theme", "dark"),
     [accent, setAccent] = useStored<ThemeName>("tj-accent", "emerald"),
@@ -446,10 +511,45 @@ export default function App() {
       currency: "USD",
       textScale: 1,
       timeZone: "EST",
+      notionDatabaseId: "",
+      notionAutoSync: true,
     }),
+    [accounts, setAccounts] = useStored<TradingAccount[]>(
+      "tj-accounts",
+      [accountFromSettings(settings)],
+    ),
+    [activeAccountId, setActiveAccountId] = useStored(
+      "tj-active-account",
+      "main",
+    ),
+    [deletedTradeIds, setDeletedTradeIds] = useStored<string[]>(
+      "tj-deleted-trade-ids",
+      [],
+    ),
     [showTrade, setShowTrade] = useState(false),
     [selectedDate, setSelectedDate] = useState(today),
     [editingTrade, setEditingTrade] = useState<Trade | null>(null);
+  const [hasNotionToken, setHasNotionToken] = useState(false);
+  const [notionSyncStatus, setNotionSyncStatus] = useState("Not connected");
+  const [signOutMessage, setSignOutMessage] = useState("");
+  const notionSyncing = useRef(false);
+  const lastAutoSyncFingerprint = useRef("");
+  const deletedTradeIdsRef = useRef(deletedTradeIds);
+  deletedTradeIdsRef.current = deletedTradeIds;
+  const activeAccount =
+      accounts.find((account) => account.id === activeAccountId) ??
+      accounts[0] ??
+      accountFromSettings(settings),
+    activeSettings: AppSettings = {
+      ...settings,
+      accountName: activeAccount.name,
+      accountSize: activeAccount.accountSize,
+      defaultRiskPercent: activeAccount.defaultRiskPercent,
+      mt5Balance: activeAccount.mt5Balance,
+      mt5Equity: activeAccount.mt5Equity,
+      mt5Login: activeAccount.mt5Login,
+      mt5Server: activeAccount.mt5Server,
+    };
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
     document.documentElement.dataset.accent = accent;
@@ -471,8 +571,10 @@ export default function App() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
   const recordedTrades = trades.filter((trade) => trade.kind !== "no-trade"),
+    activeAccountPnl = recordedTrades
+      .filter((trade) => (trade.accountId ?? "main") === activeAccount.id)
+      .reduce((sum, trade) => sum + trade.pnl, 0),
     visibleTrades = filterByRange(recordedTrades, range),
-    lifetimeTotal = recordedTrades.reduce((s, t) => s + t.pnl, 0),
     total = visibleTrades.reduce((s, t) => s + t.pnl, 0),
     wins = visibleTrades.filter((t) => t.pnl > 0),
     losses = visibleTrades.filter((t) => t.pnl < 0),
@@ -500,22 +602,184 @@ export default function App() {
     setEditingTrade(trade);
     setShowTrade(true);
   };
+  const syncNotion = useCallback(async () => {
+    if (!isTauriRuntime()) {
+      setNotionSyncStatus("Notion sync is available in the desktop app.");
+      return;
+    }
+    if (!settings.notionDatabaseId?.trim()) {
+      setNotionSyncStatus("Enter a Notion database ID or URL first.");
+      return;
+    }
+    if (!hasNotionToken) {
+      setNotionSyncStatus("Save a Notion integration token first.");
+      return;
+    }
+    if (notionSyncing.current) return;
+    notionSyncing.current = true;
+    setNotionSyncStatus("Syncing with Notion…");
+    try {
+      const result = await invoke<NotionSyncResult>("sync_notion", {
+        databaseId: settings.notionDatabaseId,
+        trades,
+        accounts,
+        strategies,
+        deletedTradeIds,
+      });
+      const nextAccounts = [...accounts];
+      for (const name of result.accountNames) {
+        if (!nextAccounts.some(
+          (account) => account.name.toLowerCase() === name.toLowerCase(),
+        )) {
+          nextAccounts.push({
+            id: uid(),
+            name,
+            accountSize: activeAccount.accountSize,
+            defaultRiskPercent: activeAccount.defaultRiskPercent,
+          });
+        }
+      }
+      const tradesFromNotion = result.trades.map((trade) => {
+        const accountId =
+          nextAccounts.find(
+            (account) =>
+              account.name.toLowerCase() ===
+              trade.accountName?.trim().toLowerCase(),
+          )?.id ??
+          (trade.accountId && trade.accountId.length > 0
+            ? trade.accountId
+            : "main");
+        return { ...trade, accountId };
+      });
+      const importedAccounts = nextAccounts.filter(
+        (account) => !accounts.some((existing) => existing.id === account.id),
+      );
+      setAccounts((current) => {
+        const merged = [...current];
+        for (const account of importedAccounts) {
+          if (
+            !merged.some(
+              (existing) =>
+                existing.id === account.id ||
+                existing.name.toLowerCase() === account.name.toLowerCase(),
+            )
+          ) {
+            merged.push(account);
+          }
+        }
+        return merged;
+      });
+      const submittedById = new Map(trades.map((trade) => [trade.id, trade]));
+      lastAutoSyncFingerprint.current = JSON.stringify([
+        tradesFromNotion,
+        nextAccounts,
+        deletedTradeIds,
+      ]);
+      setTrades((current) => {
+        const currentById = new Map(current.map((trade) => [trade.id, trade]));
+        const merged = tradesFromNotion
+          .filter((trade) => !deletedTradeIdsRef.current.includes(trade.id))
+          .map((trade) => {
+            const latest = currentById.get(trade.id);
+            const submitted = submittedById.get(trade.id);
+            return latest &&
+              submitted &&
+              JSON.stringify(latest) !== JSON.stringify(submitted)
+              ? latest
+              : trade;
+          });
+        const mergedIds = new Set(merged.map((trade) => trade.id));
+        for (const trade of current) {
+          if (
+            !submittedById.has(trade.id) &&
+            !deletedTradeIdsRef.current.includes(trade.id) &&
+            !mergedIds.has(trade.id)
+          ) {
+            merged.push(trade);
+          }
+        }
+        return merged;
+      });
+      setNotionSyncStatus(
+        `Synced with Notion · ${result.importedFromNotion} imported, ${result.createdInNotion} uploaded, ${result.updatedInNotion} updated.`,
+      );
+    } catch (error) {
+      setNotionSyncStatus(`Notion sync failed: ${String(error)}`);
+    } finally {
+      notionSyncing.current = false;
+    }
+  }, [
+    accounts,
+    activeAccount.accountSize,
+    activeAccount.defaultRiskPercent,
+    deletedTradeIds,
+    hasNotionToken,
+    settings.notionDatabaseId,
+    strategies,
+    trades,
+  ]);
+  const autoSyncFingerprint = useMemo(
+    () => JSON.stringify([trades, accounts, deletedTradeIds]),
+    [accounts, deletedTradeIds, trades],
+  );
+  useEffect(() => {
+    if (
+      !isTauriRuntime() ||
+      !hasNotionToken ||
+      !(settings.notionAutoSync ?? true) ||
+      !settings.notionDatabaseId?.trim() ||
+      autoSyncFingerprint === lastAutoSyncFingerprint.current
+    ) {
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      lastAutoSyncFingerprint.current = autoSyncFingerprint;
+      void syncNotion();
+    }, 1_500);
+    return () => window.clearTimeout(timer);
+  }, [
+    autoSyncFingerprint,
+    hasNotionToken,
+    settings.notionAutoSync,
+    settings.notionDatabaseId,
+    syncNotion,
+  ]);
+  useEffect(() => {
+    if (!isTauriRuntime()) return;
+    void invoke<boolean>("has_notion_token")
+      .then(setHasNotionToken)
+      .catch((error) =>
+        setNotionSyncStatus(`Notion credential store error: ${String(error)}`),
+      );
+  }, []);
   return (
     <div className={`app-shell ${sidebarCollapsed ? "sidebar-collapsed" : ""}`}>
       <aside>
         <div className="brand">
           <span className="brand-mark">
-            <img src={bettertradesLogo} alt="BETTERTRADES logo" />
+            <img src={dirrtradesLogo} alt="DIRRTRADES logo" />
           </span>
-          <b>BETTERTRADES</b>
+          <b>DIRRTRADES</b>
         </div>
         <div className="account-pill">
           <span>
-            <small>ACCOUNT</small>
-            {settings.accountName}
+            <small>NEW TRADE ACCOUNT</small>
+            <SelectMenu
+              label="Account for new trades"
+              value={activeAccount.id}
+              onChange={setActiveAccountId}
+              options={accounts.map((account) => ({
+                value: account.id,
+                label: account.name,
+              }))}
+            />
           </span>
           <strong>
-            {money(settings.mt5Balance ?? settings.accountSize + lifetimeTotal, settings.currency)}
+            {money(
+              activeAccount.mt5Balance ??
+                activeAccount.accountSize + activeAccountPnl,
+              settings.currency,
+            )}
           </strong>
         </div>
         <nav>
@@ -544,10 +808,29 @@ export default function App() {
           <ShieldCheck size={17} />
           <span>
             <strong>Private by design</strong>
-            <small>Everything stays on this device.</small>
+            <small>
+              {cloudEmail
+                ? `Synced privately for ${cloudEmail}`
+                : "Everything stays on this device."}
+            </small>
           </span>
+          {cloudEmail && (
+            <button
+              className="privacy-signout"
+              onClick={() => {
+                setSignOutMessage("");
+                void onSignOut?.().catch((error) =>
+                  setSignOutMessage(String(error)),
+                );
+              }}
+              title="Sign out"
+              aria-label="Sign out"
+            >
+              <LogOut size={15} />
+            </button>
+          )}
           <p>
-            A Trading Journal by <strong>Eleventrades</strong>
+            {signOutMessage || "A Trading Journal by Eleventrades"}
           </p>
         </div>
       </aside>
@@ -571,6 +854,33 @@ export default function App() {
             </div>
           </div>
           <div className="header-actions">
+            {cloudEmail && (
+              <>
+                <span className="cloud-sync-status" title={cloudEmail}>
+                  <Cloud size={15} />
+                  {cloudStatus}
+                </span>
+                <button
+                  className="icon-btn cloud-sync-button"
+                  title="Sync journal now"
+                  onClick={onSyncNow}
+                >
+                  <RefreshCw size={17} />
+                </button>
+                <button
+                  className="icon-btn cloud-signout-button"
+                  title={`Sign out ${cloudEmail}`}
+                  onClick={() => {
+                    setSignOutMessage("");
+                    void onSignOut?.().catch((error) =>
+                      setSignOutMessage(String(error)),
+                    );
+                  }}
+                >
+                  <LogOut size={17} />
+                </button>
+              </>
+            )}
             <button
               className="icon-btn"
               title="Toggle light mode"
@@ -587,6 +897,7 @@ export default function App() {
           <Overview
             trades={visibleTrades}
             calendarTrades={trades}
+            accounts={accounts}
             strategies={strategies}
             currency={settings.currency}
             total={total}
@@ -610,12 +921,24 @@ export default function App() {
         {page === "Trades" && (
           <TradesView
             trades={recordedTrades}
+            accounts={accounts}
             strategies={strategies}
             currency={settings.currency}
-            remove={(id) => setTrades(trades.filter((t) => t.id !== id))}
-            removeAll={() =>
-              setTrades(trades.filter((trade) => trade.kind === "no-trade"))
-            }
+            remove={(id) => {
+              setTrades(trades.filter((trade) => trade.id !== id));
+              setDeletedTradeIds((current) =>
+                current.includes(id) ? current : [...current, id],
+              );
+            }}
+            removeAll={() => {
+              const ids = trades
+                .filter((trade) => trade.kind !== "no-trade")
+                .map((trade) => trade.id);
+              setTrades(trades.filter((trade) => trade.kind === "no-trade"));
+              setDeletedTradeIds((current) =>
+                Array.from(new Set([...current, ...ids])),
+              );
+            }}
             openTrade={openTrade}
           />
         )}{" "}
@@ -636,8 +959,84 @@ export default function App() {
         )}{" "}
         {page === "Settings" && (
           <SettingsView
-            value={settings}
-            onChange={setSettings}
+            cloudEmail={cloudEmail}
+            value={activeSettings}
+            onChange={(next) => {
+              if (next.accountName !== activeAccount.name) {
+                const updatedAt = new Date().toISOString();
+                setTrades((current) =>
+                  current.map((trade) =>
+                    (trade.accountId ?? "main") === activeAccount.id
+                      ? { ...trade, updatedAt }
+                      : trade,
+                  ),
+                );
+              }
+              setSettings((current) => ({
+                ...current,
+                currency: next.currency,
+                timeZone: next.timeZone,
+                textScale: next.textScale,
+                notionDatabaseId: next.notionDatabaseId,
+                notionAutoSync: next.notionAutoSync,
+              }));
+              setAccounts((current) =>
+                current.map((account) =>
+                  account.id === activeAccount.id
+                    ? {
+                        ...account,
+                        name: next.accountName,
+                        accountSize: next.accountSize,
+                        defaultRiskPercent: next.defaultRiskPercent,
+                        mt5Balance: next.mt5Balance,
+                        mt5Equity: next.mt5Equity,
+                        mt5Login: next.mt5Login,
+                        mt5Server: next.mt5Server,
+                      }
+                    : account,
+                ),
+              );
+            }}
+            accounts={accounts}
+            activeAccountId={activeAccount.id}
+            onSelectAccount={setActiveAccountId}
+            canDeleteAccount={
+              activeAccount.id !== "main" &&
+              accounts.length > 1 &&
+              !trades.some(
+                (trade) => (trade.accountId ?? "main") === activeAccount.id,
+              )
+            }
+            onAddAccount={() => {
+              const nextAccount: TradingAccount = {
+                id: uid(),
+                name: `Account ${accounts.length + 1}`,
+                accountSize: activeAccount.accountSize,
+                defaultRiskPercent: activeAccount.defaultRiskPercent,
+              };
+              setAccounts((current) => [...current, nextAccount]);
+              setActiveAccountId(nextAccount.id);
+            }}
+            onDeleteAccount={() => {
+              if (
+                activeAccount.id === "main" ||
+                accounts.length <= 1 ||
+                trades.some(
+                  (trade) => (trade.accountId ?? "main") === activeAccount.id,
+                )
+              ) {
+                return;
+              }
+              const remaining = accounts.filter(
+                (account) => account.id !== activeAccount.id,
+              );
+              setAccounts(remaining);
+              setActiveAccountId(remaining[0].id);
+            }}
+            hasNotionToken={hasNotionToken}
+            onNotionTokenChange={setHasNotionToken}
+            notionSyncStatus={notionSyncStatus}
+            onSyncNow={() => void syncNotion()}
             theme={theme}
             setTheme={setTheme}
             accent={accent}
@@ -647,7 +1046,7 @@ export default function App() {
             onImportMt5={(imports) => {
               const known = new Set(recordedTrades.map((trade) => trade.mt5DealId).filter(Boolean));
               const strategyId = strategies[0]?.id ?? "";
-              const additions: Trade[] = imports.filter((trade) => !known.has(trade.mt5DealId)).map((trade) => ({ ...trade, id: uid(), strategyId, followedRules: [], emotion: "Focused", notes: "<ul><li>Imported from MT5 — add your review.</li></ul>" }));
+              const additions: Trade[] = imports.filter((trade) => !known.has(trade.mt5DealId)).map((trade) => ({ ...trade, id: uid(), accountId: activeAccount.id, updatedAt: new Date().toISOString(), strategyId, followedRules: [], emotion: "Focused", notes: "<ul><li>Imported from MT5 — add your review.</li></ul>" }));
               if (additions.length) setTrades([...trades, ...additions]);
               return additions.length;
             }}
@@ -655,7 +1054,12 @@ export default function App() {
               const byDeal = new Map(imports.map((trade) => [trade.mt5DealId, trade]));
               setTrades(trades.map((trade) => {
                 const fresh = trade.mt5DealId ? byDeal.get(trade.mt5DealId) : undefined;
-                return fresh ? { ...trade, date: fresh.date, time: fresh.time, mt5Timestamp: fresh.mt5Timestamp } : trade;
+                return fresh &&
+                  (trade.date !== fresh.date ||
+                    trade.time !== fresh.time ||
+                    trade.mt5Timestamp !== fresh.mt5Timestamp)
+                  ? { ...trade, date: fresh.date, time: fresh.time, mt5Timestamp: fresh.mt5Timestamp, updatedAt: new Date().toISOString() }
+                  : trade;
               }));
             }}
           />
@@ -665,14 +1069,24 @@ export default function App() {
         <TradeModal
           date={selectedDate}
           trade={editingTrade}
+          accounts={accounts}
+          defaultAccountId={activeAccount.id}
           strategies={strategies}
-          settings={settings}
+          settings={activeSettings}
           onClose={() => setShowTrade(false)}
           onSave={(t) => {
+            const savedTrade = {
+              ...t,
+              updatedAt: new Date().toISOString(),
+            };
             setTrades(
               editingTrade
-                ? trades.map((item) => (item.id === t.id ? t : item))
-                : [...trades, t],
+                ? trades.map((item) =>
+                    item.id === t.id
+                      ? savedTrade
+                      : item,
+                  )
+                : [...trades, savedTrade],
             );
             setShowTrade(false);
             setEditingTrade(null);
@@ -682,6 +1096,407 @@ export default function App() {
     </div>
   );
 }
+
+const LOCAL_CLOUD_OWNER_KEY = "tj-cloud-owner";
+
+type CloudBootstrap =
+  | { kind: "loading" }
+  | { kind: "ready"; journal: CloudJournal }
+  | {
+      kind: "choose";
+      local: JournalSnapshot;
+      remote: CloudJournal | null;
+      canMerge: boolean;
+    }
+  | { kind: "error"; message: string };
+
+function emptyJournalSnapshot(): JournalSnapshot {
+  return Object.fromEntries(journalKeys.map((key) => [key, null]));
+}
+
+function journalSnapshotsEqual(
+  left: JournalSnapshot,
+  right: JournalSnapshot,
+) {
+  const keys = new Set([...Object.keys(left), ...Object.keys(right)]);
+  return [...keys].every((key) => (left[key] ?? null) === (right[key] ?? null));
+}
+
+function CloudJournalApp({
+  userId,
+  email,
+  initialJournal,
+}: {
+  userId: string;
+  email: string;
+  initialJournal: CloudJournal;
+}) {
+  const { status, syncNow } = useJournalCloudSync(userId, initialJournal);
+  return (
+    <JournalApp
+      cloudEmail={email}
+      cloudStatus={status}
+      onSyncNow={() => void syncNow()}
+      onSignOut={async () => {
+        if (!(await syncNow())) {
+          throw new Error("Sync your latest changes successfully before signing out.");
+        }
+        if (!supabase) throw new Error("Cloud sign-in is unavailable.");
+        const { error } = await supabase.auth.signOut();
+        if (error) throw error;
+        for (const key of journalKeys) localStorage.removeItem(key);
+        localStorage.removeItem(LOCAL_CLOUD_OWNER_KEY);
+      }}
+    />
+  );
+}
+
+function CloudSetupNotice() {
+  return (
+    <main className="cloud-setup-page">
+      <section className="card cloud-setup-card">
+        <img src={dirrtradesLogo} alt="" />
+        <p className="eyebrow">PRIVATE PHONE ACCESS</p>
+        <h1>DIRRTRADES cloud setup needed</h1>
+        <p>
+          This web build is not connected to a private cloud database yet.
+          Journal data must not be published to a public page without sign-in
+          and owner-only database access.
+        </p>
+        <p>
+          Configure the Supabase project URL and public anon key as
+          <code> VITE_SUPABASE_URL</code> and
+          <code> VITE_SUPABASE_ANON_KEY</code>, then deploy the site through
+          Vercel. Never use a service-role key in the website.
+        </p>
+      </section>
+    </main>
+  );
+}
+
+function AppAuthGate() {
+  const [session, setSession] = useState<import("@supabase/supabase-js").Session | null>(null);
+  const sessionUserId = session?.user.id;
+  const [authLoading, setAuthLoading] = useState(true);
+  const [authBusy, setAuthBusy] = useState(false);
+  const [authMode, setAuthMode] = useState<"sign-in" | "sign-up">("sign-in");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [authMessage, setAuthMessage] = useState("");
+  const [bootstrap, setBootstrap] = useState<CloudBootstrap>({ kind: "loading" });
+  const [bootstrapRetry, setBootstrapRetry] = useState(0);
+
+  useEffect(() => {
+    if (!supabase) {
+      setAuthLoading(false);
+      return;
+    }
+    let active = true;
+    void supabase.auth.getSession().then(({ data, error }) => {
+      if (!active) return;
+      if (error) setAuthMessage(error.message);
+      setSession(data.session);
+      setAuthLoading(false);
+    });
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+      setSession(nextSession);
+      setAuthMessage("");
+      setBootstrap({ kind: "loading" });
+    });
+    return () => {
+      active = false;
+      subscription.unsubscribe();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!sessionUserId || !supabase) {
+      setBootstrap({ kind: "loading" });
+      return;
+    }
+    let active = true;
+    void (async () => {
+      try {
+        const remote = await fetchCloudJournal(sessionUserId);
+        const storedOwner = localStorage.getItem(LOCAL_CLOUD_OWNER_KEY);
+        const canMerge = !storedOwner || storedOwner === sessionUserId;
+        const local = canMerge
+          ? readLocalJournal()
+          : emptyJournalSnapshot();
+
+        if (remote) {
+          if (
+            !hasLocalJournal(local) ||
+            journalSnapshotsEqual(local, remote.payload)
+          ) {
+            writeLocalJournal(remote.payload);
+            localStorage.setItem(LOCAL_CLOUD_OWNER_KEY, sessionUserId);
+            if (active) setBootstrap({ kind: "ready", journal: remote });
+          } else if (active) {
+            setBootstrap({ kind: "choose", local, remote, canMerge });
+          }
+          return;
+        }
+
+        if (canMerge && hasLocalJournal(local)) {
+          if (active) setBootstrap({ kind: "choose", local, remote: null, canMerge });
+          return;
+        }
+
+        const initialized = await saveCloudJournal(0, emptyJournalSnapshot());
+        if (!active) return;
+        writeLocalJournal(initialized.payload);
+        localStorage.setItem(LOCAL_CLOUD_OWNER_KEY, sessionUserId);
+        setBootstrap({
+          kind: "ready",
+          journal: { version: initialized.version, payload: initialized.payload },
+        });
+      } catch (error) {
+        if (active) setBootstrap({ kind: "error", message: String(error) });
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [sessionUserId, bootstrapRetry]);
+
+  const completeBootstrap = async (choice: "cloud" | "merge" | "import" | "blank") => {
+    if (!session || bootstrap.kind !== "choose" || !supabase) return;
+    setAuthBusy(true);
+    setAuthMessage("");
+    try {
+      if (choice === "cloud" && bootstrap.remote) {
+        writeLocalJournal(bootstrap.remote.payload);
+        localStorage.setItem(LOCAL_CLOUD_OWNER_KEY, session.user.id);
+        setBootstrap({ kind: "ready", journal: bootstrap.remote });
+        return;
+      }
+
+      const empty = emptyJournalSnapshot();
+      let payload =
+        choice === "blank"
+          ? empty
+          : bootstrap.remote
+            ? mergeJournals(empty, bootstrap.local, bootstrap.remote.payload)
+            : bootstrap.local;
+      let base = bootstrap.remote?.payload ?? empty;
+      let version = bootstrap.remote?.version ?? 0;
+      let savedJournal: CloudJournal | null = null;
+      for (let attempt = 0; attempt < 4; attempt += 1) {
+        const result = await saveCloudJournal(version, payload);
+        if (result.saved) {
+          savedJournal = { version: result.version, payload: result.payload };
+          break;
+        }
+        base = result.payload;
+        version = result.version;
+        payload = mergeJournals(base, payload, result.payload);
+      }
+      if (!savedJournal) {
+        throw new Error("Cloud journal changed repeatedly. Please try again.");
+      }
+      writeLocalJournal(savedJournal.payload);
+      localStorage.setItem(LOCAL_CLOUD_OWNER_KEY, session.user.id);
+      setBootstrap({ kind: "ready", journal: savedJournal });
+    } catch (error) {
+      setAuthMessage(String(error));
+    } finally {
+      setAuthBusy(false);
+    }
+  };
+
+  const submitAuth = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!supabase) return;
+    setAuthBusy(true);
+    setAuthMessage("");
+    try {
+      if (authMode === "sign-in") {
+        const { error } = await supabase.auth.signInWithPassword({
+          email: email.trim(),
+          password,
+        });
+        if (error) throw error;
+      } else {
+        const { data, error } = await supabase.auth.signUp({
+          email: email.trim(),
+          password,
+        });
+        if (error) throw error;
+        if (!data.session) {
+          setAuthMessage("Check your email to confirm your account, then sign in.");
+        }
+      }
+    } catch (error) {
+      setAuthMessage(String(error));
+    } finally {
+      setAuthBusy(false);
+    }
+  };
+
+  if (!isCloudConfigured || !supabase) {
+    return isTauriRuntime() ? <JournalApp /> : <CloudSetupNotice />;
+  }
+  if (authLoading) {
+    return <main className="cloud-setup-page"><p>Loading secure sign-in…</p></main>;
+  }
+  if (session && bootstrap.kind === "ready") {
+    return (
+      <CloudJournalApp
+        key={session.user.id}
+        userId={session.user.id}
+        email={session.user.email ?? "Signed-in account"}
+        initialJournal={bootstrap.journal}
+      />
+    );
+  }
+  if (session && bootstrap.kind === "loading") {
+    return <main className="cloud-setup-page"><p>Loading your private journal…</p></main>;
+  }
+  if (session && bootstrap.kind === "error") {
+    return (
+      <main className="cloud-setup-page">
+        <section className="card cloud-setup-card">
+          <h1>Could not load your journal</h1>
+          <p>{bootstrap.message}</p>
+          <button className="secondary" onClick={() => setBootstrapRetry((value) => value + 1)}>
+            Try again
+          </button>
+          <button
+            className="secondary"
+            onClick={() => {
+              if (supabase) void supabase.auth.signOut();
+            }}
+          >
+            Sign out
+          </button>
+        </section>
+      </main>
+    );
+  }
+  if (session && bootstrap.kind === "choose") {
+    const hasRemote = bootstrap.remote !== null;
+    return (
+      <main className="cloud-setup-page">
+        <section className="card cloud-setup-card">
+          <img src={dirrtradesLogo} alt="" />
+          <p className="eyebrow">JOURNAL DATA SETUP</p>
+          <h1>{hasRemote ? "Choose which journal data to use" : "Import this device’s journal?"}</h1>
+          <p>
+            {hasRemote
+              ? "This device has saved journal data that differs from your private cloud journal."
+              : "I found a journal already stored in this browser. You can import it into your private account or start with an empty journal."}
+          </p>
+          {!bootstrap.canMerge && (
+            <p className="auth-warning">
+              This device was previously used by a different account. Its local
+              journal will not be merged into this account.
+            </p>
+          )}
+          <div className="cloud-choice-actions">
+            {hasRemote && (
+              <button
+                className="secondary"
+                disabled={authBusy}
+                onClick={() => void completeBootstrap("cloud")}
+              >
+                Use my cloud journal
+              </button>
+            )}
+            {bootstrap.canMerge && (
+              <button
+                className="primary"
+                disabled={authBusy}
+                onClick={() =>
+                  void completeBootstrap(hasRemote ? "merge" : "import")
+                }
+              >
+                {hasRemote ? "Merge device and cloud data" : "Import this device"}
+              </button>
+            )}
+            {!hasRemote && (
+              <button
+                className="secondary"
+                disabled={authBusy}
+                onClick={() => void completeBootstrap("blank")}
+              >
+                Start with an empty journal
+              </button>
+            )}
+          </div>
+          {authMessage && <p className="auth-message">{authMessage}</p>}
+        </section>
+      </main>
+    );
+  }
+
+  return (
+    <main className="cloud-setup-page">
+      <section className="card auth-card">
+        <img src={dirrtradesLogo} alt="DIRRTRADES" />
+        <p className="eyebrow">PRIVATE TRADING JOURNAL</p>
+        <h1>{authMode === "sign-in" ? "Sign in to DIRRTRADES" : "Create your private account"}</h1>
+        <p>Access the same journal securely from your desktop and phone.</p>
+        <form onSubmit={(event) => void submitAuth(event)}>
+          <label>
+            Email
+            <input
+              type="email"
+              autoComplete="email"
+              required
+              value={email}
+              onChange={(event) => setEmail(event.target.value)}
+            />
+          </label>
+          <label>
+            Password
+            <input
+              type="password"
+              autoComplete={authMode === "sign-in" ? "current-password" : "new-password"}
+              minLength={authMode === "sign-up" ? 8 : undefined}
+              required
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+            />
+            {authMode === "sign-up" && <small>Use at least 8 characters.</small>}
+          </label>
+          <button className="primary auth-submit" disabled={authBusy}>
+            {authBusy
+              ? "Please wait…"
+              : authMode === "sign-in"
+                ? "Sign in"
+                : "Create account"}
+          </button>
+        </form>
+        {authMessage && <p className="auth-message">{authMessage}</p>}
+        <button
+          className="auth-mode-toggle"
+          onClick={() => {
+            setAuthMessage("");
+            setAuthMode(authMode === "sign-in" ? "sign-up" : "sign-in");
+          }}
+        >
+          {authMode === "sign-in"
+            ? "New to DIRRTRADES? Create an account"
+            : "Already have an account? Sign in"}
+        </button>
+        <small className="auth-privacy-note">
+          Your journal is private to your signed-in account. Do not reuse your
+          broker password here.
+        </small>
+      </section>
+    </main>
+  );
+}
+
+export default function App() {
+  if (!isCloudConfigured && !isTauriRuntime()) return <CloudSetupNotice />;
+  if (!isCloudConfigured) return <JournalApp />;
+  return <AppAuthGate />;
+}
+
 function Metric({
   label,
   value,
@@ -704,6 +1519,7 @@ function Metric({
 function Overview({
   trades,
   calendarTrades,
+  accounts,
   strategies,
   currency,
   total,
@@ -717,6 +1533,7 @@ function Overview({
 }: {
   trades: Trade[];
   calendarTrades: Trade[];
+  accounts: TradingAccount[];
   strategies: Strategy[];
   currency: string;
   total: number;
@@ -865,6 +1682,7 @@ function Overview({
           />
           <TradeRows
             trades={[...trades].reverse().slice(0, 4)}
+            accounts={accounts}
             currency={currency}
           />
         </div>
@@ -1141,9 +1959,11 @@ function MiniCalendar({
 }
 function TradeRows({
   trades,
+  accounts,
   currency,
 }: {
   trades: Trade[];
+  accounts: TradingAccount[];
   currency: string;
 }) {
   return (
@@ -1156,7 +1976,9 @@ function TradeRows({
           <div>
             <strong>{t.symbol}</strong>
             <small>
-              {t.direction} ·{" "}
+              {accounts.find((account) => account.id === (t.accountId ?? "main"))
+                ?.name ?? "Main account"}{" "}
+              · {t.direction} ·{" "}
               {new Date(t.date + "T12:00").toLocaleDateString("en-US", {
                 month: "short",
                 day: "numeric",
@@ -1318,6 +2140,7 @@ function ConfirmDialog({
 }
 function TradesView({
   trades,
+  accounts,
   strategies,
   currency,
   remove,
@@ -1325,6 +2148,7 @@ function TradesView({
   openTrade,
 }: {
   trades: Trade[];
+  accounts: TradingAccount[];
   strategies: Strategy[];
   currency: string;
   remove: (id: string) => void;
@@ -1368,7 +2192,11 @@ function TradesView({
             </h2>
             <p>
               {strategy?.name ?? "No strategy"} ·{" "}
-              {selectedTrade.time ?? "Time not recorded"}
+              {selectedTrade.time ?? "Time not recorded"} ·{" "}
+              {accounts.find(
+                (account) =>
+                  account.id === (selectedTrade.accountId ?? "main"),
+              )?.name ?? "Main account"}
             </p>
           </div>
           <strong className={selectedTrade.pnl >= 0 ? "positive" : "negative"}>
@@ -1460,6 +2288,7 @@ function TradesView({
           <div className="table-head">
             <span>DATE</span>
             <span>SYMBOL</span>
+            <span>ACCOUNT</span>
             <span>SETUP</span>
             <span>PROCESS</span>
             <span>R</span>
@@ -1483,6 +2312,11 @@ function TradesView({
                 {t.symbol}
                 <small>{t.direction}</small>
               </strong>
+              <span>
+                {accounts.find(
+                  (account) => account.id === (t.accountId ?? "main"),
+                )?.name ?? "Main account"}
+              </span>
               <span>
                 {strategies.find((s) => s.id === t.strategyId)?.name || "—"}
               </span>
@@ -2065,8 +2899,19 @@ const themeChoices: { value: ThemeName; label: string; color: string }[] = [
   { value: "amber", label: "Amber", color: "#f4b85b" },
 ];
 function SettingsView({
+  cloudEmail,
   value,
   onChange,
+  accounts,
+  activeAccountId,
+  onSelectAccount,
+  canDeleteAccount,
+  onAddAccount,
+  onDeleteAccount,
+  hasNotionToken,
+  onNotionTokenChange,
+  notionSyncStatus,
+  onSyncNow,
   theme,
   setTheme,
   accent,
@@ -2076,8 +2921,19 @@ function SettingsView({
   onImportMt5,
   onRefreshMt5,
 }: {
+  cloudEmail?: string;
   value: AppSettings;
   onChange: (v: AppSettings) => void;
+  accounts: TradingAccount[];
+  activeAccountId: string;
+  onSelectAccount: (id: string) => void;
+  canDeleteAccount: boolean;
+  onAddAccount: () => void;
+  onDeleteAccount: () => void;
+  hasNotionToken: boolean;
+  onNotionTokenChange: (hasToken: boolean) => void;
+  notionSyncStatus: string;
+  onSyncNow: () => void;
   theme: "light" | "dark";
   setTheme: (v: "light" | "dark") => void;
   accent: ThemeName;
@@ -2092,6 +2948,37 @@ function SettingsView({
   const [mt5Preview, setMt5Preview] = useState<Mt5Import[]>([]);
   const [mt5Path, setMt5Path] = useState("");
   const [mt5GuideVisible, setMt5GuideVisible] = useState(false);
+  const [notionTokenDraft, setNotionTokenDraft] = useState("");
+  const [notionSetupStatus, setNotionSetupStatus] = useState("");
+  const [databaseDraft, setDatabaseDraft] = useState(
+    value.notionDatabaseId ?? "",
+  );
+  useEffect(() => {
+    setDatabaseDraft(value.notionDatabaseId ?? "");
+  }, [value.notionDatabaseId]);
+  const saveNotionToken = async () => {
+    if (!isTauriRuntime()) {
+      setNotionSetupStatus("Save the token from the DIRRTRADES desktop app.");
+      return;
+    }
+    try {
+      await invoke("save_notion_token", { token: notionTokenDraft });
+      setNotionTokenDraft("");
+      onNotionTokenChange(true);
+      setNotionSetupStatus("Token saved in Windows Credential Manager.");
+    } catch (error) {
+      setNotionSetupStatus(`Could not save Notion token: ${String(error)}`);
+    }
+  };
+  const forgetNotionToken = async () => {
+    try {
+      await invoke("clear_notion_token");
+      onNotionTokenChange(false);
+      setNotionSetupStatus("Notion token removed from this device.");
+    } catch (error) {
+      setNotionSetupStatus(`Could not remove Notion token: ${String(error)}`);
+    }
+  };
   const installMt5 = async () => {
     setMt5Status("Installing the local exporter…");
     try {
@@ -2135,6 +3022,41 @@ function SettingsView({
             <p>These values power risk limits, returns, and sizing guidance.</p>
           </div>
           <div className="card form-card">
+            <div className="account-profile-tools">
+              <label>
+                Account profile
+                <SelectMenu
+                  label="Account profile"
+                  value={activeAccountId}
+                  onChange={onSelectAccount}
+                  options={accounts.map((account) => ({
+                    value: account.id,
+                    label: account.name,
+                  }))}
+                />
+              </label>
+              <div className="account-profile-actions">
+                <button className="secondary" onClick={onAddAccount}>
+                  <Plus size={15} /> Add account
+                </button>
+                <button
+                  className="danger-outline"
+                  disabled={!canDeleteAccount}
+                  onClick={onDeleteAccount}
+                  title={
+                    canDeleteAccount
+                      ? "Remove this empty account"
+                      : "Only empty accounts can be removed"
+                  }
+                >
+                  <Trash2 size={15} /> Remove
+                </button>
+              </div>
+              <small>
+                Trades stay in one shared journal and are tagged with their
+                account.
+              </small>
+            </div>
             <label>
               Account name
               <input
@@ -2273,10 +3195,111 @@ function SettingsView({
           </div>
         </section>
       </div>
-      <section className="card mt5-card">
+      {isTauriRuntime() && <section className="card notion-card">
+        <div className="mt5-card-head">
+          <span className="mt5-icon"><BookOpen size={20} /></span>
+          <div>
+            <h3>Notion trade sync</h3>
+            <p>Keep this journal and one shared Notion database in sync. Trades retain their account labels.</p>
+          </div>
+          <div className="mt5-actions">
+            <button
+              className="secondary"
+              disabled={!databaseDraft.trim()}
+              onClick={() => {
+                const raw = databaseDraft.trim();
+                const url = /^https?:\/\//i.test(raw)
+                  ? raw
+                  : `https://app.notion.com/p/${raw.replace(/-/g, "")}`;
+                void openUrl(url);
+              }}
+            >
+              Open in Notion
+            </button>
+          </div>
+        </div>
+        <label>
+          Notion database ID or URL
+          <input
+            value={databaseDraft}
+            onChange={(event) => setDatabaseDraft(event.target.value)}
+            placeholder="Paste the shared database URL or ID"
+          />
+          <small>
+            Create an internal integration in Notion, then share the database
+            with that integration. The app creates any missing trade properties.
+          </small>
+        </label>
+        <div className="notion-token-row">
+          <label>
+            Integration token
+            <input
+              type="password"
+              autoComplete="new-password"
+              value={notionTokenDraft}
+              onChange={(event) => setNotionTokenDraft(event.target.value)}
+              placeholder={hasNotionToken ? "Token saved on this device" : "Paste token here"}
+            />
+            <small>
+              Stored in Windows Credential Manager only; it is not included in
+              journal backups. Never paste the token into chat.
+            </small>
+          </label>
+          <button
+            className="secondary"
+            disabled={!notionTokenDraft.trim()}
+            onClick={() => void saveNotionToken()}
+          >
+            Save token
+          </button>
+          <button
+            className="danger-outline"
+            disabled={!hasNotionToken}
+            onClick={() => void forgetNotionToken()}
+          >
+            Disconnect
+          </button>
+        </div>
+        <div className="notion-controls">
+          <label className="notion-auto-sync">
+            <input
+              type="checkbox"
+              checked={value.notionAutoSync ?? true}
+              onChange={(event) =>
+                onChange({ ...value, notionAutoSync: event.target.checked })
+              }
+            />
+            Automatically sync journal changes
+          </label>
+          <div>
+            <button
+              className="secondary"
+              onClick={() => {
+                onChange({ ...value, notionDatabaseId: databaseDraft.trim() });
+              }}
+            >
+              Save database
+            </button>
+            <button className="secondary" onClick={onSyncNow}>
+              <RefreshCw size={15} /> Sync now
+            </button>
+          </div>
+        </div>
+        <div className="mt5-status">
+          <i className={hasNotionToken ? "ready" : ""} />
+          <span>
+            <strong>{notionSyncStatus}</strong>
+            {notionSetupStatus && <small>{notionSetupStatus}</small>}
+            <small>
+              Deletions are not propagated. Remote edits use latest-edit-wins.
+            </small>
+          </span>
+        </div>
+      </section>}
+      {isTauriRuntime() && <section className="card mt5-card">
         <div className="mt5-card-head">
           <span className="mt5-icon"><Cable size={20} /></span>
-          <div><h3>MetaTrader 5 local sync</h3><p>MT5 stays responsible for your login. BETTERTRADES only reads the closed-trade export stored on this PC.</p></div>
+          <div><h3>MetaTrader 5 local sync</h3><p>MT5 stays responsible for your login. DIRRTRADES only reads the closed-trade export stored on this PC.</p></div>
           <div className="mt5-actions"><button className="secondary" onClick={() => void installMt5()}><Download size={16} /> Install exporter</button><button className="secondary" onClick={() => void checkMt5()}><RefreshCw size={16} /> Check for trades</button></div>
         </div>
         <div className="mt5-status"><i className={mt5Preview.length ? "ready" : ""} /><span><strong>{mt5Status}</strong>{mt5Path && <small>{mt5Path}</small>}</span></div>
@@ -2298,17 +3321,18 @@ function SettingsView({
           <button className="primary" onClick={() => { const count = onImportMt5(mt5Preview); setMt5Preview([]); setMt5Status(`${count} trade${count === 1 ? "" : "s"} imported. Open Trades to review risk, strategy, psychology and notes.`); }}><Download size={16} /> Import {mt5Preview.length} new trade{mt5Preview.length === 1 ? "" : "s"}</button>
         </>}
         <small className="mt5-note">Current strategy for imports: {strategies[0]?.name ?? "None"}. Imported trades start with zero risk until you review them.</small>
-      </section>
+      </section>}
       <div className="settings-support-grid">
         <section className="card data-tools">
           <div>
-            <h3>Backup and restore</h3>
+            <h3>{isTauriRuntime() ? "Backup and restore" : "Private cloud journal"}</h3>
             <p>
-              Everything—including trades, strategies, weekly reviews, notes and
-              embedded photos—is packed into one compressed BETTERTRADES file.
+              {isTauriRuntime()
+                ? "Everything—including trades, strategies, weekly reviews, notes and embedded photos—is packed into one compressed DIRRTRADES backup file."
+                : "Your journal syncs privately between signed-in devices. Sign in with the same account on your phone and desktop to see the same trades and settings."}
             </p>
           </div>
-          <div>
+          {isTauriRuntime() && <div>
             <button
               className="secondary"
               onClick={async () => {
@@ -2334,13 +3358,13 @@ function SettingsView({
             >
               <Upload size={16} /> Restore backup
             </button>
-          </div>
+          </div>}
           {dataStatus && <small>{dataStatus}</small>}
         </section>
         <section className="card creator-card">
-          <img src={bettertradesLogo} alt="BETTERTRADES logo" />
+          <img src={dirrtradesLogo} alt="DIRRTRADES logo" />
           <div>
-            <h3>BETTERTRADES</h3>
+            <h3>DIRRTRADES</h3>
             <p>A Trading Journal by Eleventrades</p>
             <div className="social-links">
               <button
@@ -2373,15 +3397,18 @@ function SettingsView({
       <div className="card local-note">
         <ShieldCheck size={22} />
         <div>
-          <strong>Local-only storage</strong>
+          <strong>{cloudEmail ? "Private cloud sync" : "Local-only storage"}</strong>
           <p>
-            Your journal remains in Local AppData on this device. Photos are
-            embedded inside the journal data and do not appear as loose files.
+            {cloudEmail
+              ? "Your journal is stored in your private signed-in account and cached on this device. Only your account can access its cloud snapshot."
+              : "Your journal remains in Local AppData on this device. Photos are embedded inside the journal data and do not appear as loose files."}
           </p>
         </div>
-        <button className="secondary" onClick={() => void invoke("open_journal_data_folder")}>
-          Open journal data folder
-        </button>
+        {isTauriRuntime() && (
+          <button className="secondary" onClick={() => void invoke("open_journal_data_folder")}>
+            Open journal data folder
+          </button>
+        )}
       </div>
     </div>
   );
@@ -2547,6 +3574,8 @@ function JournalTimePicker({
 function TradeModal({
   date,
   trade,
+  accounts,
+  defaultAccountId,
   strategies,
   settings,
   onClose,
@@ -2554,6 +3583,8 @@ function TradeModal({
 }: {
   date: string;
   trade: Trade | null;
+  accounts: TradingAccount[];
+  defaultAccountId: string;
   strategies: Strategy[];
   settings: AppSettings;
   onClose: () => void;
@@ -2562,6 +3593,7 @@ function TradeModal({
   const [f, setF] = useState({
       isNoTradeDay: trade?.kind === "no-trade",
       calculationMode: "easy" as "easy" | "advanced",
+      accountId: trade?.accountId ?? defaultAccountId,
       date: trade?.date ?? date,
       time: trade?.time ?? currentTimeFor(settings.timeZone ?? "EST"),
       symbol: trade?.symbol ?? "",
@@ -2607,6 +3639,9 @@ function TradeModal({
       )
         onSave({
           id: trade?.id ?? uid(),
+          accountId: f.accountId,
+          notionPageId: trade?.notionPageId,
+          updatedAt: new Date().toISOString(),
           kind: f.isNoTradeDay ? "no-trade" : "trade",
           date: f.date,
           time: f.time,
@@ -2720,6 +3755,18 @@ function TradeModal({
               <span />
             </button>
           </div>
+          <label>
+            Account
+            <SelectMenu
+              label="Trade account"
+              value={f.accountId}
+              onChange={(accountId) => update("accountId", accountId)}
+              options={accounts.map((account) => ({
+                value: account.id,
+                label: account.name,
+              }))}
+            />
+          </label>
           <div className={`form-row ${f.isNoTradeDay ? "one" : "three"}`}>
             <label>
               Date

@@ -1,6 +1,9 @@
 use std::{env, fs, io::{Read, Write}, path::PathBuf, process::Command};
 use flate2::{Compression, read::GzDecoder, write::GzEncoder};
 use serde::Serialize;
+use serde_json::Value;
+
+mod notion;
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -107,12 +110,55 @@ fn restore_data(path: String) -> Result<String, String> {
   Ok(payload)
 }
 
+#[tauri::command]
+fn save_notion_token(token: String) -> Result<(), String> {
+  notion::save_token(&token)
+}
+
+#[tauri::command]
+fn has_notion_token() -> Result<bool, String> {
+  notion::has_token()
+}
+
+#[tauri::command]
+fn clear_notion_token() -> Result<(), String> {
+  notion::clear_token()
+}
+
+#[tauri::command]
+async fn sync_notion(
+  database_id: String,
+  trades: Vec<Value>,
+  accounts: Vec<Value>,
+  strategies: Vec<Value>,
+  deleted_trade_ids: Vec<String>,
+) -> Result<notion::SyncResult, String> {
+  notion::sync(
+    &database_id,
+    trades,
+    accounts,
+    strategies,
+    deleted_trade_ids,
+  )
+  .await
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
   tauri::Builder::default()
     .plugin(tauri_plugin_dialog::init())
     .plugin(tauri_plugin_opener::init())
-    .invoke_handler(tauri::generate_handler![backup_data, restore_data, sync_mt5, install_mt5_connector, open_journal_data_folder])
+    .invoke_handler(tauri::generate_handler![
+      backup_data,
+      restore_data,
+      sync_mt5,
+      install_mt5_connector,
+      open_journal_data_folder,
+      save_notion_token,
+      has_notion_token,
+      clear_notion_token,
+      sync_notion
+    ])
     .setup(|app| {
       if cfg!(debug_assertions) {
         app.handle().plugin(

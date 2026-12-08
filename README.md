@@ -1,6 +1,6 @@
-# BETTERTRADES
+# DIRRTRADES
 
-BETTERTRADES is a free, offline-first Windows trading journal by Eleventrades. It is a standalone Tauri desktop application: React renders the interface and Rust provides the native window, compressed backup/restore, file dialogs, and external-link handling.
+DIRRTRADES is a trading journal by Eleventrades. The Tauri desktop app supports local-only use; an optional private web deployment adds email sign-in and syncs one user's journal across their signed-in devices.
 
 ## Features
 
@@ -10,7 +10,8 @@ BETTERTRADES is a free, offline-first Windows trading journal by Eleventrades. I
 - Up to six embedded screenshots per trade or weekly review
 - Themes, UI sizing, EST/local-time selection and fullscreen mode
 - Compressed `.bettertrades` backup and complete restore
-- Local-only data stored under Windows Local AppData; images remain embedded rather than loose files
+- Optional private cloud sync between desktop and phone with account-scoped access
+- Local desktop data stored under Windows Local AppData; images remain embedded rather than loose files
 
 ## Development
 
@@ -43,7 +44,22 @@ npm install
 npm run desktop
 ```
 
-The GitHub repository protects the source code, not personal journal entries. Use **Settings → Backup journal** inside BETTERTRADES to preserve trades, strategies, weekly reviews and embedded screenshots separately.
+The GitHub repository protects the source code, not personal journal entries. Use **Settings → Backup journal** inside DIRRTRADES to preserve trades, strategies, weekly reviews and embedded screenshots separately.
+
+### Configure private web access
+
+The web build requires its own Supabase project and a Vercel deployment. Do not publish the app without configuring Supabase authentication and applying the row-level-security migration.
+
+1. Create a Supabase project and run `supabase/migrations/20261208000000_private_journal_sync.sql` in its SQL Editor.
+2. In Supabase Authentication, enable email/password sign-in. Set the site's URL and allowed redirect URLs to your future Vercel URL.
+3. Copy `.env.example` to `.env.local` and set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` from Supabase's project settings.
+4. Build and install the cloud-enabled Windows app with `npm run package:windows`. This same-device update keeps your existing local journal; sign in and choose **Import this device** when prompted.
+5. In Vercel, import this repository as a Vite project. Set the same two `VITE_` variables in the project's environment settings, then deploy.
+6. Open your Vercel URL on your phone and sign in to the same DIRRTRADES account. It will load the journal synced from the desktop.
+
+For local web development, use the same `.env.local` settings and run `npm run dev`. The anon key is meant to be exposed in a browser; never use or publish a Supabase service-role/secret key. Keep `.env.local` private and uncommitted. The database migration restricts journal rows to the signed-in owner. Cloud writes use version checks and merge concurrent edits where possible.
+
+The cloud journal includes embedded screenshot data. Keep image sizes modest; large screenshot collections increase sync time and cloud storage use. Existing desktop installations remain local-only until rebuilt with the same Supabase public settings.
 
 ### Everyday development
 
@@ -65,7 +81,8 @@ The portable executable is written to `src-tauri/target/release/bettertrades.exe
 
 ## Project structure
 
-- `src/` — React interface, analytics and journal workflows
+- `src/` — React interface, analytics, authentication and journal workflows
+- `supabase/migrations/` — owner-scoped cloud schema and sync procedure
 - `src/assets/` — BETTERTRADES visual assets
 - `src-tauri/src/` — Rust desktop and backup commands
 - `src-tauri/capabilities/` — least-privilege native permissions
@@ -107,6 +124,6 @@ The shared export is `%APPDATA%\MetaQuotes\Terminal\Common\Files\BETTERTRADES\cl
 
 ## Data and privacy
 
-The application does not require an account or cloud connection. Operational journal data uses `%LOCALAPPDATA%\bettertrades\data`. Backups are gzip-compressed into one `.bettertrades` file containing settings, trades, strategies, notes, weekly reviews and embedded photos. Compression prevents loose photo files but is not encryption; someone with application-level tooling and access to the backup could theoretically decode it.
+The desktop application can be used without an account or cloud connection; its operational journal data uses `%LOCALAPPDATA%\bettertrades\data`. Optional web/desktop cloud sync requires sign-in and stores a per-user journal snapshot in Supabase behind row-level security. Backups are gzip-compressed into one `.bettertrades` file containing settings, trades, strategies, notes, weekly reviews and embedded photos. Compression prevents loose photo files but is not encryption; someone with application-level tooling and access to the backup could theoretically decode it.
 
 Version 1.0.3.

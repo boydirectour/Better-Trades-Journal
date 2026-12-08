@@ -127,6 +127,16 @@ aside {
   letter-spacing: 0.14em;
   color: var(--muted);
 }
+.account-pill .select-menu > button {
+  height: 24px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font-size: 12px;
+}
+.account-pill .select-menu.open > button {
+  box-shadow: none;
+}
 .account-pill strong {
   font-size: 12px;
 }
@@ -589,7 +599,7 @@ header h1 {
 .table-head,
 .table-row {
   display: grid;
-  grid-template-columns: 0.8fr 0.8fr 1.6fr 1fr 0.6fr 0.8fr 30px;
+  grid-template-columns: 0.8fr 0.8fr 1fr 1.4fr 1fr 0.6fr 0.8fr 30px;
   align-items: center;
   gap: 12px;
   padding: 0 17px;
@@ -738,6 +748,28 @@ header h1 {
   display: flex;
   flex-direction: column;
   gap: 16px;
+}
+.account-profile-tools {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: end;
+  gap: 10px 12px;
+}
+.account-profile-tools > small {
+  grid-column: 1 / -1;
+  color: var(--muted);
+  font-size: 10px;
+  line-height: 1.5;
+}
+.account-profile-actions {
+  display: flex;
+  gap: 8px;
+}
+.account-profile-actions button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
 }
 .form-row {
   display: flex;
@@ -1530,6 +1562,17 @@ main {
   margin-top: 18px;
 }
 .settings-page > .local-note > button { margin-left: auto; white-space: nowrap; }
+.notion-card { margin: 18px 0; padding: 20px; }
+.notion-card > label { display: grid; gap: 7px; margin: 16px 0; }
+.notion-card input:not([type="checkbox"]) { width: 100%; }
+.notion-card label small { color: var(--muted); font-size: 10px; line-height: 1.5; }
+.notion-token-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 9px; align-items: end; }
+.notion-token-row label { display: grid; gap: 7px; }
+.notion-controls { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin-top: 17px; }
+.notion-controls > div { display: flex; gap: 8px; }
+.notion-auto-sync { display: flex; gap: 8px; align-items: center; color: var(--muted); font-size: 11px; }
+.notion-auto-sync input { accent-color: var(--accent); }
+.notion-card .mt5-status { margin-bottom: 0; }
 .mt5-card { margin: 18px 0; padding: 20px; }
 .mt5-card-head { display: grid; grid-template-columns: auto 1fr auto; gap: 13px; align-items: center; }
 .mt5-card-head h3 { margin: 0 0 5px; }
@@ -1559,7 +1602,247 @@ main {
 .trade-time-card .recharts-wrapper:focus,
 .trade-time-card .recharts-surface:focus,
 .trade-time-card svg:focus { outline: none !important; }
-@media (max-width: 900px) { .mt5-card-head { grid-template-columns: auto 1fr; } .mt5-actions { grid-column: 1 / -1; } }
+@media (max-width: 900px) {
+  .mt5-card-head { grid-template-columns: auto 1fr; }
+  .mt5-actions { grid-column: 1 / -1; }
+  .notion-token-row { grid-template-columns: 1fr 1fr; }
+  .notion-token-row label { grid-column: 1 / -1; }
+  .notion-controls { align-items: flex-start; flex-direction: column; }
+  .notion-controls > div { flex-wrap: wrap; }
+  .settings-grid { grid-template-columns: minmax(0, 1fr); }
+}
+
+.cloud-setup-page {
+  grid-column: 1 / -1;
+  display: grid;
+  place-items: center;
+  min-height: 100dvh;
+  padding: 24px;
+  margin: 0;
+  background:
+    radial-gradient(ellipse at 18% 5%, color-mix(in srgb, var(--accent) 15%, transparent), transparent 38%),
+    var(--bg);
+}
+.auth-card,
+.cloud-setup-card {
+  width: min(100%, 460px);
+  padding: 30px;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background: var(--panel);
+  box-shadow: var(--shadow);
+}
+.auth-card > img,
+.cloud-setup-card > img {
+  width: 48px;
+  height: 48px;
+  margin-bottom: 18px;
+}
+.auth-card h1,
+.cloud-setup-card h1 {
+  margin: 5px 0 10px;
+  font: 650 25px Manrope, "Segoe UI", sans-serif;
+}
+.auth-card > p:not(.eyebrow),
+.cloud-setup-card > p:not(.eyebrow) {
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.65;
+}
+.auth-card form {
+  display: grid;
+  gap: 14px;
+  margin-top: 24px;
+}
+.auth-card form label {
+  display: grid;
+  gap: 7px;
+  font-size: 12px;
+  font-weight: 600;
+}
+.auth-card form input {
+  width: 100%;
+  min-height: 44px;
+  padding: 0 12px;
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--panel2);
+}
+.auth-card form small,
+.auth-privacy-note {
+  color: var(--muted);
+  font-size: 10px;
+  line-height: 1.55;
+}
+.auth-submit {
+  width: 100%;
+  margin-top: 4px;
+}
+.auth-submit:disabled,
+.cloud-choice-actions button:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+.auth-message,
+.auth-warning {
+  padding: 10px 12px;
+  border: 1px solid color-mix(in srgb, var(--accent) 34%, var(--line));
+  border-radius: 9px;
+  background: var(--accent-soft);
+  color: var(--text) !important;
+  font-size: 12px !important;
+}
+.auth-mode-toggle {
+  width: 100%;
+  margin: 16px 0;
+  padding: 8px;
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  font-size: 12px;
+}
+.auth-privacy-note {
+  display: block;
+  text-align: center;
+}
+.cloud-choice-actions {
+  display: grid;
+  gap: 9px;
+  margin-top: 20px;
+}
+.cloud-choice-actions button {
+  width: 100%;
+  min-height: 42px;
+}
+.cloud-sync-status {
+  max-width: 220px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 10px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.cloud-signout-button,
+.cloud-sync-button {
+  flex: 0 0 38px;
+}
+.privacy-signout {
+  align-self: flex-start;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  margin-left: auto;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel);
+  color: var(--muted);
+}
+.privacy > p {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 700px) {
+  .app-shell,
+  .app-shell.sidebar-collapsed {
+    display: block;
+    width: 100%;
+    min-height: 100dvh;
+    zoom: 1;
+  }
+  .app-shell > aside,
+  .app-shell.sidebar-collapsed > aside {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    width: 100%;
+    height: auto;
+    max-height: none;
+    padding: 8px 10px 0;
+    border: 0;
+    border-bottom: 1px solid var(--line);
+    background: color-mix(in srgb, var(--panel) 96%, transparent);
+    backdrop-filter: blur(14px);
+  }
+  .app-shell .brand,
+  .app-shell.sidebar-collapsed .brand {
+    justify-content: flex-start;
+    margin: 0 2px 6px;
+  }
+  .app-shell .brand b,
+  .app-shell.sidebar-collapsed .brand b {
+    display: block;
+  }
+  .app-shell .account-pill,
+  .app-shell.sidebar-collapsed .account-pill {
+    display: flex;
+    margin: 0 0 6px;
+    padding: 6px 9px;
+  }
+  .app-shell nav,
+  .app-shell.sidebar-collapsed nav {
+    flex-direction: row;
+    gap: 4px;
+    overflow-x: auto;
+    padding: 0 0 6px;
+    scrollbar-width: none;
+  }
+  .app-shell nav::-webkit-scrollbar { display: none; }
+  .app-shell nav button,
+  .app-shell.sidebar-collapsed nav button {
+    flex: 0 0 auto;
+    width: auto;
+    height: 34px;
+    justify-content: flex-start;
+    padding: 0 9px;
+    font-size: 11px;
+  }
+  .app-shell nav button span,
+  .app-shell.sidebar-collapsed nav button span {
+    display: inline;
+  }
+  .app-shell .privacy,
+  .app-shell.sidebar-collapsed .privacy {
+    display: none;
+  }
+  .app-shell > main {
+    width: 100%;
+    padding: 0 12px 30px;
+    margin: 0;
+  }
+  .app-shell header {
+    min-height: 70px;
+    height: auto;
+    gap: 8px;
+  }
+  .app-shell header h1 { font-size: 20px; }
+  .app-shell .header-title { gap: 6px; }
+  .app-shell .header-actions { gap: 5px; }
+  .app-shell .header-actions > .primary {
+    width: 38px;
+    min-width: 38px;
+    padding: 0;
+    overflow: hidden;
+    font-size: 0;
+  }
+  .cloud-sync-status { display: none; }
+  .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .settings-grid { grid-template-columns: minmax(0, 1fr); }
+  .notion-card,
+  .mt5-card { padding: 14px; }
+  .notion-token-row { grid-template-columns: 1fr 1fr; }
+  .notion-controls > div { width: 100%; }
+  .notion-controls > div button { flex: 1 1 130px; }
+  .account-profile-tools { grid-template-columns: minmax(0, 1fr); }
+  .auth-card,
+  .cloud-setup-card { padding: 23px 19px; }
+  .cloud-setup-page { padding: 14px; }
+  .modal-backdrop { padding: 8px; }
+  .modal { width: min(100%, 680px); max-height: calc(100dvh - 16px); }
+}
 
 /* Notes editor */
 .notes-field {
