@@ -2,6 +2,7 @@ import {
   useEffect,
   useRef,
   useState,
+  type ClipboardEvent as ReactClipboardEvent,
   type ChangeEvent,
   type FormEvent,
   type ReactNode,
@@ -23,6 +24,16 @@ import {
   loadReadingFile,
   saveReadingFile,
 } from "./readingFiles";
+import {
+  deleteLearningAttachment,
+  downloadLearningAttachment,
+  LEARNING_ATTACHMENT_ACCEPT,
+  MAX_LEARNING_ATTACHMENT_SIZE,
+  uploadLearningAttachments,
+  validateLearningAttachment,
+  type LearningAttachment,
+  type LearningAttachmentScope,
+} from "./ideaAttachments";
 import "./learning.css";
 
 export type LearningGoal = {
@@ -67,6 +78,7 @@ export type MarketIdea = {
   invalidation: string;
   status: "Exploring" | "Watching" | "Invalidated" | "Archived";
   createdAt: string;
+  attachments?: LearningAttachment[];
 };
 
 export type MistakeType =
@@ -86,6 +98,7 @@ export type MistakeLog = {
   betterResponse: string;
   reminderDate: string;
   reviewed: boolean;
+  attachments?: LearningAttachment[];
 };
 
 export type LearningCenterData = {
@@ -108,6 +121,231 @@ const cash = (value: number, currency: string) =>
     currency,
     maximumFractionDigits: 2,
   }).format(value);
+
+function formatAttachmentSize(size: number) {
+  return size < 1024 * 1024
+    ? `${Math.max(1, Math.round(size / 1024))} KB`
+    : `${(size / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function AttachmentPicker({
+  files,
+  onChange,
+}: {
+  files: File[];
+  onChange: (files: File[]) => void;
+}) {
+  const [error, setError] = useState("");
+
+  function addFiles(incoming: File[]) {
+    const accepted: File[] = [];
+    const rejected: string[] = [];
+    for (const file of incoming) {
+      const validationError = validateLearningAttachment(file);
+      if (validationError) rejected.push(`${file.name}: ${validationError}`);
+      else accepted.push(file);
+    }
+    if (accepted.length > 0) onChange([...files, ...accepted]);
+    setError(rejected.join(" "));
+  }
+
+  function pasteFile(event: ReactClipboardEvent<HTMLDivElement>) {
+    const pastedFiles = Array.from(event.clipboardData.items)
+      .filter((item) => item.kind === "file")
+      .map((item) => item.getAsFile())
+      .filter((file): file is File => file !== null);
+    if (pastedFiles.length === 0) return;
+    event.preventDefault();
+    addFiles(pastedFiles);
+  }
+
+  function selectFiles(event: ChangeEvent<HTMLInputElement>) {
+    addFiles(Array.from(event.currentTarget.files ?? []));
+    event.currentTarget.value = "";
+  }
+
+  return (
+    <div className="learning-attachment-picker">
+      <div
+        className="learning-attachment-paste"
+        role="group"
+        aria-label="Paste a chart screenshot"
+        tabIndex={0}
+        onPaste={pasteFile}
+      >
+        <strong>Paste a chart screenshot</strong>
+        <span>Click here, then press Ctrl+V or Command+V.</span>
+      </div>
+      <label className="learning-file-picker">
+        <Upload size={15} /> Choose images or PDFs
+        <input
+          type="file"
+          accept={LEARNING_ATTACHMENT_ACCEPT}
+          multiple
+          onChange={selectFiles}
+        />
+      </label>
+      {files.length > 0 && (
+        <ul className="learning-attachment-pending">
+          {files.map((file, index) => (
+            <li key={`${file.name}-${file.lastModified}-${index}`}>
+              <span>{file.name} · {formatAttachmentSize(file.size)}</span>
+              <button
+                className="icon-btn"
+                type="button"
+                title={`Remove ${file.name}`}
+                aria-label={`Remove ${file.name}`}
+                onClick={() => onChange(files.filter((_, i) => i !== index))}
+              >
+                <Trash2 size={14} />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <small className="learning-muted">
+        PNG, JPEG, WebP, or PDF · Up to {MAX_LEARNING_ATTACHMENT_SIZE / (1024 * 1024)} MB per file · Sign in to sync
+      </small>
+      {error && <p className="learning-attachment-error" role="alert">{error}</p>}
+    </div>
+  );
+}
+
+function AttachmentPreview({
+  attachment,
+  onRemove,
+}: {
+  attachment: LearningAttachment;
+  onRemove: () => void;
+}) {
+  const [url, setUrl] = useState("");
+  const [error, setError] = useState("");
+  const [removing, setRemoving] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    let objectUrl = "";
+    void downloadLearningAttachment(attachment.storagePath)
+      .then((blob) => {
+        objectUrl = URL.createObjectURL(blob);
+        if (active) setUrl(objectUrl);
+        else URL.revokeObjectURL(objectUrl);
+      })
+      .catch((downloadError: unknown) => {
+        if (active) setError(`Could not load ${attachment.name}: ${String(downloadError)}`);
+      });
+    return () => {
+      active = false;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [attachment.name, attachment.storagePath]);
+
+  async function remove() {
+    setRemoving(true);
+    setError("");
+    try {
+      await deleteLearningAttachment(attachment.storagePath);
+      onRemove();
+    } catch (removeError) {
+      setError(`Could not delete ${attachment.name}: ${String(removeError)}`);
+    } finally {
+      setRemoving(false);
+    }
+  }
+
+  return (
+    <div className="learning-attachment-item">
+      {attachment.mimeType.startsWith("image/") && url && (
+        <a
+          className="learning-attachment-preview"
+          href={url}
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label={`Open ${attachment.name}`}
+        >
+          <img src={url} alt={attachment.name} />
+        </a>
+      )}
+      <div className="learning-attachment-details">
+        <strong>{attachment.name}</strong>
+        <small>{formatAttachmentSize(attachment.size)}</small>
+        {url && (
+          <a href={url} target="_blank" rel="noopener noreferrer">
+            Open file
+          </a>
+        )}
+        {error && <small className="learning-attachment-error">{error}</small>}
+      </div>
+      <button
+        className="icon-btn"
+        type="button"
+        title={`Delete ${attachment.name}`}
+        aria-label={`Delete ${attachment.name}`}
+        disabled={removing}
+        onClick={() => void remove()}
+      >
+        <Trash2 size={14} />
+      </button>
+    </div>
+  );
+}
+
+function AttachmentManager({
+  scope,
+  recordId,
+  attachments,
+  onChange,
+}: {
+  scope: LearningAttachmentScope;
+  recordId: string;
+  attachments: LearningAttachment[];
+  onChange: (attachments: LearningAttachment[]) => void;
+}) {
+  const [files, setFiles] = useState<File[]>([]);
+  const [uploading, setUploading] = useState(false);
+  const [error, setError] = useState("");
+
+  async function upload() {
+    setUploading(true);
+    setError("");
+    try {
+      const uploaded = await uploadLearningAttachments(scope, recordId, files);
+      onChange([...attachments, ...uploaded]);
+      setFiles([]);
+    } catch (uploadError) {
+      setError(`Could not upload files: ${String(uploadError)}`);
+    } finally {
+      setUploading(false);
+    }
+  }
+
+  return (
+    <section className="learning-attachment-manager" aria-label="Charts and files">
+      <strong>Charts &amp; files</strong>
+      <AttachmentPicker files={files} onChange={setFiles} />
+      {files.length > 0 && (
+        <button
+          className="secondary"
+          type="button"
+          disabled={uploading}
+          onClick={() => void upload()}
+        >
+          <Upload size={14} /> {uploading ? "Uploading…" : "Upload to my journal"}
+        </button>
+      )}
+      {error && <p className="learning-attachment-error" role="alert">{error}</p>}
+      {attachments.map((attachment) => (
+        <AttachmentPreview
+          key={attachment.id}
+          attachment={attachment}
+          onRemove={() =>
+            onChange(attachments.filter((item) => item.id !== attachment.id))
+          }
+        />
+      ))}
+    </section>
+  );
+}
 
 function Intro({
   icon,
@@ -834,12 +1072,33 @@ export function MarketIdeasView({
   onChange: (ideas: MarketIdea[]) => void;
 }) {
   const [draft, setDraft] = useState<IdeaDraft>(emptyIdea);
+  const [draftFiles, setDraftFiles] = useState<File[]>([]);
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState("");
 
-  function addIdea(event: FormEvent<HTMLFormElement>) {
+  async function addIdea(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!draft.title.trim() && !draft.market.trim()) return;
-    onChange([{ ...draft, id: createId(), createdAt: localDate() }, ...ideas]);
-    setDraft(emptyIdea);
+    setSaving(true);
+    setSaveError("");
+    const id = createId();
+    try {
+      const attachments = await uploadLearningAttachments(
+        "ideas",
+        id,
+        draftFiles,
+      );
+      onChange([
+        { ...draft, id, createdAt: localDate(), attachments },
+        ...ideas,
+      ]);
+      setDraft(emptyIdea);
+      setDraftFiles([]);
+    } catch (error) {
+      setSaveError(`Idea was not saved: ${String(error)}`);
+    } finally {
+      setSaving(false);
+    }
   }
 
   function updateIdea(id: string, patch: Partial<MarketIdea>) {
@@ -881,7 +1140,11 @@ export function MarketIdeasView({
             <textarea rows={2} value={draft.invalidation} onChange={(event) => setDraft({ ...draft, invalidation: event.target.value })} />
           </label>
         </div>
-        <button className="primary learning-submit" type="submit"><Plus size={16} /> Save idea</button>
+        <AttachmentPicker files={draftFiles} onChange={setDraftFiles} />
+        {saveError && <p className="learning-attachment-error" role="alert">{saveError}</p>}
+        <button className="primary learning-submit" type="submit" disabled={saving}>
+          <Plus size={16} /> {saving ? "Saving…" : "Save idea"}
+        </button>
       </form>
       {ideas.length === 0 ? (
         <div className="card learning-empty">
@@ -916,6 +1179,12 @@ export function MarketIdeasView({
                 <label>Confirmation<textarea rows={2} value={idea.confirmation} onChange={(event) => updateIdea(idea.id, { confirmation: event.target.value })} /></label>
                 <label>Invalidation<textarea rows={2} value={idea.invalidation} onChange={(event) => updateIdea(idea.id, { invalidation: event.target.value })} /></label>
               </div>
+              <AttachmentManager
+                scope="ideas"
+                recordId={idea.id}
+                attachments={idea.attachments ?? []}
+                onChange={(attachments) => updateIdea(idea.id, { attachments })}
+              />
             </article>
           ))}
         </section>
@@ -954,32 +1223,51 @@ export function MistakesView({
   const [betterResponse, setBetterResponse] = useState("");
   const [reminderDate, setReminderDate] = useState("");
   const [showSuggestion, setShowSuggestion] = useState(false);
+  const [draftFiles, setDraftFiles] = useState<File[]>([]);
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState("");
 
   const due = mistakes.filter((mistake) =>
     !mistake.reviewed && (!mistake.reminderDate || mistake.reminderDate <= localDate()),
   );
 
-  function addMistake(event: FormEvent<HTMLFormElement>) {
+  async function addMistake(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!whatHappened.trim()) return;
-    onChange([
-      {
-        id: createId(),
-        date: localDate(),
-        type,
-        whatHappened: whatHappened.trim(),
-        trigger: trigger.trim(),
-        betterResponse: betterResponse.trim(),
-        reminderDate,
-        reviewed: false,
-      },
-      ...mistakes,
-    ]);
-    setWhatHappened("");
-    setTrigger("");
-    setBetterResponse("");
-    setReminderDate("");
-    setShowSuggestion(false);
+    setSaving(true);
+    setSaveError("");
+    const id = createId();
+    try {
+      const attachments = await uploadLearningAttachments(
+        "mistakes",
+        id,
+        draftFiles,
+      );
+      onChange([
+        {
+          id,
+          date: localDate(),
+          type,
+          whatHappened: whatHappened.trim(),
+          trigger: trigger.trim(),
+          betterResponse: betterResponse.trim(),
+          reminderDate,
+          reviewed: false,
+          attachments,
+        },
+        ...mistakes,
+      ]);
+      setWhatHappened("");
+      setTrigger("");
+      setBetterResponse("");
+      setReminderDate("");
+      setShowSuggestion(false);
+      setDraftFiles([]);
+    } catch (error) {
+      setSaveError(`Lesson was not saved: ${String(error)}`);
+    } finally {
+      setSaving(false);
+    }
   }
 
   function updateMistake(id: string, patch: Partial<MistakeLog>) {
@@ -1037,7 +1325,11 @@ export function MistakesView({
             <small>Use, edit, or ignore this prompt—it is not a trade signal.</small>
           </div>
         )}
-        <button className="primary learning-submit" type="submit"><Plus size={16} /> Save lesson</button>
+        <AttachmentPicker files={draftFiles} onChange={setDraftFiles} />
+        {saveError && <p className="learning-attachment-error" role="alert">{saveError}</p>}
+        <button className="primary learning-submit" type="submit" disabled={saving}>
+          <Plus size={16} /> {saving ? "Saving…" : "Save lesson"}
+        </button>
       </form>
       {mistakes.length === 0 ? (
         <div className="card learning-empty">
@@ -1063,6 +1355,12 @@ export function MistakesView({
                 Better response
                 <textarea rows={2} value={mistake.betterResponse} onChange={(event) => updateMistake(mistake.id, { betterResponse: event.target.value })} />
               </label>
+              <AttachmentManager
+                scope="mistakes"
+                recordId={mistake.id}
+                attachments={mistake.attachments ?? []}
+                onChange={(attachments) => updateMistake(mistake.id, { attachments })}
+              />
               <div className="learning-mistake-footer">
                 <label>
                   Reminder date

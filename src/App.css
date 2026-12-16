@@ -924,7 +924,7 @@ label > small {
 }
 .creator-card {
   display: grid;
-  grid-template-columns: 54px 1fr auto;
+  grid-template-columns: 54px minmax(0, 1fr) auto;
   gap: 13px;
   align-items: center;
 }
@@ -957,6 +957,39 @@ label > small {
   color: var(--accent);
   border-color: var(--accent);
 }
+.social-settings-fields {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 12px;
+}
+.social-settings-fields label {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+  color: var(--muted);
+  font-size: 10px;
+}
+.social-settings-fields input {
+  width: 100%;
+  min-width: 0;
+  min-height: 36px;
+  padding: 7px 9px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel2);
+  color: var(--text);
+  font-size: 10px;
+}
+.social-settings-fields input:focus {
+  outline: 2px solid color-mix(in srgb, var(--accent) 65%, transparent);
+  outline-offset: 1px;
+}
+.social-settings-fields small {
+  grid-column: 1 / -1;
+  color: var(--muted);
+  font-size: 9px;
+}
 .modal-backdrop {
   position: fixed;
   inset: 0;
@@ -966,6 +999,23 @@ label > small {
   place-items: center;
   z-index: 5;
   padding: 18px;
+}
+@media (max-width: 700px) {
+  .creator-card {
+    grid-template-columns: 44px minmax(0, 1fr);
+    align-items: start;
+  }
+  .creator-card > img {
+    width: 42px;
+    height: 42px;
+  }
+  .creator-card > span {
+    grid-column: 1 / -1;
+    justify-self: end;
+  }
+  .social-settings-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 .modal {
   width: min(790px, 90vw);

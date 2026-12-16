@@ -165,6 +165,11 @@ type Trade = {
   notionPageId?: string;
   updatedAt?: string;
 };
+type SocialLinks = {
+  x: string;
+  youtube: string;
+  discord: string;
+};
 type AppSettings = {
   accountName: string;
   accountSize: number;
@@ -178,6 +183,7 @@ type AppSettings = {
   mt5Server?: string;
   notionDatabaseId?: string;
   notionAutoSync?: boolean;
+  socialLinks?: SocialLinks;
 };
 type NotionSyncResult = {
   trades: Array<Trade & { accountName?: string; strategyName?: string }>;
@@ -571,6 +577,7 @@ function JournalApp({
       timeZone: "EST",
       notionDatabaseId: "",
       notionAutoSync: true,
+      socialLinks: { x: "", youtube: "", discord: "" },
     }),
     [accounts, setAccounts] = useStored<TradingAccount[]>(
       "tj-accounts",
@@ -943,7 +950,7 @@ function JournalApp({
             </button>
           )}
           <p>
-            {signOutMessage || "A Trading Journal by Eleventrades"}
+            {signOutMessage || "A Trading Journal by DIRRTRADES"}
           </p>
         </div>
       </aside>
@@ -1150,6 +1157,7 @@ function JournalApp({
                 textScale: next.textScale,
                 notionDatabaseId: next.notionDatabaseId,
                 notionAutoSync: next.notionAutoSync,
+                socialLinks: next.socialLinks ?? current.socialLinks,
               }));
               setAccounts((current) =>
                 current.map((account) =>
@@ -3085,6 +3093,26 @@ const themeChoices: { value: ThemeName; label: string; color: string }[] = [
   { value: "rose", label: "Rose", color: "#fb7185" },
   { value: "amber", label: "Amber", color: "#f4b85b" },
 ];
+function validatedSocialUrl(
+  value: string | undefined,
+  platform: keyof SocialLinks,
+): string {
+  if (!value) return "";
+  const allowedHosts: Record<keyof SocialLinks, string[]> = {
+    x: ["x.com", "twitter.com"],
+    youtube: ["youtube.com", "youtu.be"],
+    discord: ["discord.com", "discord.gg"],
+  };
+  try {
+    const url = new URL(value.trim());
+    const hostAllowed = allowedHosts[platform].some(
+      (host) => url.hostname === host || url.hostname.endsWith(`.${host}`),
+    );
+    return url.protocol === "https:" && hostAllowed ? url.href : "";
+  } catch {
+    return "";
+  }
+}
 function SettingsView({
   cloudEmail,
   value,
@@ -3140,6 +3168,19 @@ function SettingsView({
   const [databaseDraft, setDatabaseDraft] = useState(
     value.notionDatabaseId ?? "",
   );
+  const socialLinks = value.socialLinks ?? {
+    x: "",
+    youtube: "",
+    discord: "",
+  };
+  const xSocialUrl = validatedSocialUrl(socialLinks.x, "x");
+  const youtubeSocialUrl = validatedSocialUrl(socialLinks.youtube, "youtube");
+  const discordSocialUrl = validatedSocialUrl(socialLinks.discord, "discord");
+  const updateSocialLink = (key: keyof SocialLinks, nextValue: string) =>
+    onChange({
+      ...value,
+      socialLinks: { ...socialLinks, [key]: nextValue },
+    });
   useEffect(() => {
     setDatabaseDraft(value.notionDatabaseId ?? "");
   }, [value.notionDatabaseId]);
@@ -3552,33 +3593,77 @@ function SettingsView({
           <img src={dirrtradesLogo} alt="DIRRTRADES logo" />
           <div>
             <h3>DIRRTRADES</h3>
-            <p>A Trading Journal by Eleventrades</p>
+            <p>A Trading Journal by DIRRTRADES</p>
             <div className="social-links">
-              <button
-                title="Eleventrades on X"
-                onClick={() => void openUrl("https://x.com/Eleven_trades")}
-              >
-                <XLogo />
-              </button>
-              <button
-                title="Eleventrades on YouTube"
-                onClick={() =>
-                  void openUrl("https://www.youtube.com/@Eleven_trades")
-                }
-              >
-                <YouTubeLogo />
-              </button>
-              <button
-                title="Eleventrades Discord"
-                onClick={() =>
-                  void openUrl("https://discord.com/invite/rZpKfwMKyh")
-                }
-              >
-                <DiscordLogo />
-              </button>
+              {xSocialUrl && (
+                <button
+                  type="button"
+                  title="Open your X/Twitter page"
+                  aria-label="Open your X/Twitter page"
+                  onClick={() => void openUrl(xSocialUrl)}
+                >
+                  <XLogo />
+                </button>
+              )}
+              {youtubeSocialUrl && (
+                <button
+                  type="button"
+                  title="Open your YouTube channel"
+                  aria-label="Open your YouTube channel"
+                  onClick={() => void openUrl(youtubeSocialUrl)}
+                >
+                  <YouTubeLogo />
+                </button>
+              )}
+              {discordSocialUrl && (
+                <button
+                  type="button"
+                  title="Open your Discord page"
+                  aria-label="Open your Discord page"
+                  onClick={() => void openUrl(discordSocialUrl)}
+                >
+                  <DiscordLogo />
+                </button>
+              )}
+            </div>
+            <div className="social-settings-fields">
+              <label>
+                X / Twitter URL
+                <input
+                  type="url"
+                  value={socialLinks.x}
+                  placeholder="https://x.com/yourname"
+                  onChange={(event) => updateSocialLink("x", event.target.value)}
+                />
+              </label>
+              <label>
+                YouTube URL
+                <input
+                  type="url"
+                  value={socialLinks.youtube}
+                  placeholder="https://youtube.com/@yourchannel"
+                  onChange={(event) =>
+                    updateSocialLink("youtube", event.target.value)
+                  }
+                />
+              </label>
+              <label>
+                Discord invite or page URL
+                <input
+                  type="url"
+                  value={socialLinks.discord}
+                  placeholder="https://discord.gg/yourinvite"
+                  onChange={(event) =>
+                    updateSocialLink("discord", event.target.value)
+                  }
+                />
+              </label>
+              <small>
+                Add your own HTTPS links; they are saved with your settings.
+              </small>
             </div>
           </div>
-          <span>Version 1.0.3</span>
+          <span>Version 1.0.8</span>
         </section>
       </div>
       <div className="card local-note">
