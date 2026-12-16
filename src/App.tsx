@@ -4,6 +4,7 @@ import {
   AlertTriangle,
   ArrowLeft,
   BookOpen,
+  Brain,
   CalendarDays,
   Check,
   ChevronDown,
@@ -35,6 +36,9 @@ import {
   X,
   Cloud,
   LogOut,
+  Lightbulb,
+  ListChecks,
+  RotateCcw,
 } from "lucide-react";
 import {
   Area,
@@ -65,6 +69,16 @@ import {
 } from "./lib/journalCloud";
 import { isCloudConfigured, supabase } from "./lib/supabase";
 import { useJournalCloudSync } from "./lib/useJournalCloudSync";
+import {
+  GoalsView,
+  MarketIdeasView,
+  MindsetView,
+  MistakesView,
+  RiskManagementView,
+  RulesView,
+  type LearningCenterData,
+} from "./learning/TradingGrowthViews";
+import { defaultLearningCenter } from "./learning/learningDefaults";
 
 const XLogo = () => (
   <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
@@ -99,6 +113,12 @@ type Page =
   | "Strategies"
   | "Reviews"
   | "Weekly Improvement"
+  | "Goals"
+  | "Trade Rules"
+  | "Risk Management"
+  | "Mindset"
+  | "Market Ideas"
+  | "Mistake Review"
   | "Settings";
 type ThemeName = "emerald" | "purple" | "sky" | "rose" | "amber";
 type RangeKey = "week" | "15d" | "1m" | "3m" | "6m" | "1y" | "lifetime";
@@ -314,6 +334,7 @@ const journalKeys = [
   "tj-trades",
   "tj-strategies",
   "tj-weekly-reviews",
+  "tj-learning-center",
   "tj-accounts",
   "tj-active-account",
   "tj-deleted-trade-ids",
@@ -390,14 +411,40 @@ function parseMt5Account(content: string) {
   const [, login, server, currency, balance, equity] = line.split(",").map((value) => value.replace(/^"|"$/g, "").trim());
   return { login, server, currency, balance: +balance || 0, equity: +equity || 0 };
 }
-const nav: { page: Page; icon: typeof LayoutDashboard }[] = [
-  { page: "Overview", icon: LayoutDashboard },
-  { page: "Calendar", icon: CalendarDays },
-  { page: "Trades", icon: BookOpen },
-  { page: "Strategies", icon: Target },
-  { page: "Reviews", icon: Sparkles },
-  { page: "Weekly Improvement", icon: CalendarDays },
-  { page: "Settings", icon: Settings },
+const navSections: { title: string; items: { page: Page; icon: typeof LayoutDashboard }[] }[] = [
+  {
+    title: "Journal",
+    items: [
+      { page: "Overview", icon: LayoutDashboard },
+      { page: "Calendar", icon: CalendarDays },
+      { page: "Trades", icon: BookOpen },
+    ],
+  },
+  {
+    title: "Review",
+    items: [
+      { page: "Strategies", icon: Target },
+      { page: "Reviews", icon: Sparkles },
+      { page: "Weekly Improvement", icon: CalendarDays },
+    ],
+  },
+  {
+    title: "Plan",
+    items: [
+      { page: "Goals", icon: Target },
+      { page: "Trade Rules", icon: ListChecks },
+      { page: "Risk Management", icon: ShieldCheck },
+    ],
+  },
+  {
+    title: "Mindset",
+    items: [
+      { page: "Mindset", icon: Brain },
+      { page: "Market Ideas", icon: Lightbulb },
+      { page: "Mistake Review", icon: RotateCcw },
+    ],
+  },
+  { title: "Settings", items: [{ page: "Settings", icon: Settings }] },
 ];
 const rangeOptions: { value: RangeKey; label: string }[] = [
   { value: "week", label: "This week" },
@@ -495,6 +542,7 @@ function JournalApp({
   onSignOut?: () => Promise<void>;
 }) {
   const [page, setPage] = useState<Page>("Overview"),
+    [mobileNavOpen, setMobileNavOpen] = useState(false),
     [theme, setTheme] = useStored<"light" | "dark">("tj-theme", "dark"),
     [accent, setAccent] = useStored<ThemeName>("tj-accent", "emerald"),
     [range, setRange] = useStored<RangeKey>("tj-range", "1m"),
@@ -509,6 +557,10 @@ function JournalApp({
     [weeklyReviews, setWeeklyReviews] = useStored<WeeklyReview[]>(
       "tj-weekly-reviews",
       [],
+    ),
+    [learning, setLearning] = useStored<LearningCenterData>(
+      "tj-learning-center",
+      defaultLearningCenter,
     ),
     [settings, setSettings] = useStored<AppSettings>("tj-settings", {
       accountName: "Main account",
@@ -788,28 +840,83 @@ function JournalApp({
             )}
           </strong>
         </div>
-        <nav>
-          {nav.map(({ page: item, icon: Icon }) => (
-            <button
-              title={item}
-              key={item}
-              className={page === item ? "active" : ""}
-              onClick={() => setPage(item)}
-            >
-              <Icon size={18} />
-              <span>{item}</span>
-              {item === "Reviews" &&
-                recordedTrades.some(
-                  (trade) =>
-                    trade.followedRules.length <
-                      (strategies.find(
-                        (strategy) => strategy.id === trade.strategyId,
-                      )?.rules.length ?? 4) ||
-                    !["Focused", "Calm", "Confident"].includes(trade.emotion),
-                ) && <AlertTriangle className="nav-warning" size={14} />}
-            </button>
+        <nav aria-label="Journal navigation">
+          {navSections.map((section) => (
+            <div className="nav-section" key={section.title}>
+              <span className="nav-section-title">{section.title}</span>
+              {section.items.map(({ page: item, icon: Icon }) => (
+                <button
+                  title={item}
+                  key={item}
+                  className={page === item ? "active" : ""}
+                  onClick={() => {
+                    setPage(item);
+                    setMobileNavOpen(false);
+                  }}
+                >
+                  <Icon size={18} />
+                  <span>{item}</span>
+                  {item === "Reviews" &&
+                    recordedTrades.some(
+                      (trade) =>
+                        trade.followedRules.length <
+                          (strategies.find(
+                            (strategy) => strategy.id === trade.strategyId,
+                          )?.rules.length ?? 4) ||
+                        !["Focused", "Calm", "Confident"].includes(trade.emotion),
+                    ) && <AlertTriangle className="nav-warning" size={14} />}
+                  {item === "Mistake Review" &&
+                    learning.mistakes.some(
+                      (mistake) =>
+                        !mistake.reviewed &&
+                        (!mistake.reminderDate || mistake.reminderDate <= today),
+                    ) && <AlertTriangle className="nav-warning" size={14} />}
+                </button>
+              ))}
+            </div>
           ))}
+          <button
+            type="button"
+            className={`mobile-nav-more ${
+              mobileNavOpen ||
+              navSections.slice(1).some((section) =>
+                section.items.some((item) => item.page === page),
+              )
+                ? "active"
+                : ""
+            }`}
+            title={page === "Overview" || page === "Calendar" || page === "Trades" ? "More journal pages" : `More pages · current page: ${page}`}
+            aria-expanded={mobileNavOpen}
+            aria-controls="mobile-nav-menu"
+            onClick={() => setMobileNavOpen((open) => !open)}
+          >
+            <ChevronDown size={17} />
+            <span>More</span>
+          </button>
         </nav>
+        {mobileNavOpen && (
+          <div className="mobile-nav-menu" id="mobile-nav-menu" aria-label="More journal pages">
+            {navSections.slice(1).map((section) => (
+              <div className="mobile-nav-section" key={section.title}>
+                <span className="nav-section-title">{section.title}</span>
+                {section.items.map(({ page: item, icon: Icon }) => (
+                  <button
+                    type="button"
+                    key={item}
+                    className={page === item ? "active" : ""}
+                    onClick={() => {
+                      setPage(item);
+                      setMobileNavOpen(false);
+                    }}
+                  >
+                    <Icon size={17} />
+                    <span>{item}</span>
+                  </button>
+                ))}
+              </div>
+            ))}
+          </div>
+        )}
         <div className="privacy">
           <ShieldCheck size={17} />
           <span>
@@ -961,6 +1068,64 @@ function JournalApp({
           <WeeklyImprovement
             reviews={weeklyReviews}
             setReviews={setWeeklyReviews}
+          />
+        )}{" "}
+        {page === "Goals" && (
+          <GoalsView
+            goals={learning.goals}
+            onChange={(goals) =>
+              setLearning((current) => ({ ...current, goals }))
+            }
+          />
+        )}{" "}
+        {page === "Trade Rules" && (
+          <RulesView
+            rules={learning.rules}
+            onChange={(rules) =>
+              setLearning((current) => ({ ...current, rules }))
+            }
+          />
+        )}{" "}
+        {page === "Risk Management" && (
+          <RiskManagementView
+            trades={recordedTrades.filter(
+              (trade) => (trade.accountId ?? "main") === activeAccount.id,
+            )}
+            accountSize={
+              activeAccount.mt5Balance ??
+              activeAccount.accountSize + activeAccountPnl
+            }
+            riskPercent={activeAccount.defaultRiskPercent}
+            currency={settings.currency}
+            risk={learning.risk}
+            onChange={(risk) =>
+              setLearning((current) => ({ ...current, risk }))
+            }
+            openSettings={() => setPage("Settings")}
+          />
+        )}{" "}
+        {page === "Mindset" && (
+          <MindsetView
+            books={learning.books}
+            onChange={(books) =>
+              setLearning((current) => ({ ...current, books }))
+            }
+          />
+        )}{" "}
+        {page === "Market Ideas" && (
+          <MarketIdeasView
+            ideas={learning.ideas}
+            onChange={(ideas) =>
+              setLearning((current) => ({ ...current, ideas }))
+            }
+          />
+        )}{" "}
+        {page === "Mistake Review" && (
+          <MistakesView
+            mistakes={learning.mistakes}
+            onChange={(mistakes) =>
+              setLearning((current) => ({ ...current, mistakes }))
+            }
           />
         )}{" "}
         {page === "Settings" && (

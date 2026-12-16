@@ -1,6 +1,6 @@
 [package]
 name = "bettertrades"
-version = "1.0.6"
+version = "1.0.7"
 description = "DIRRTRADES — a private trading journal"
 authors = ["Eleventrades"]
 license = ""

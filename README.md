@@ -8,11 +8,14 @@ DIRRTRADES is a trading journal by Eleventrades. The Tauri desktop app supports 
 - Full trade inspection, strategies, rules, psychology and automated mistake reviews
 - Add titled note pages to each trade for plans, follow-ups or extra journaling
 - Weekly improvement journals with guided prompts and screenshots
+- Personal goals with manual progress tracking and a before/during/after trade-rule checklist
+- Editable risk guardrails, a mindset reading list, market-idea journal and mistake reminders
 - Up to six embedded screenshots per trade or weekly review
 - Themes, UI sizing, EST/local-time selection and fullscreen mode
 - Compressed `.bettertrades` backup and complete restore
 - Optional private cloud sync between desktop and phone with account-scoped access
 - Local desktop data stored under Windows Local AppData; images remain embedded rather than loose files
+- Reading-list details sync with the journal; uploaded book files remain on the device where they were added
 
 ## Development
 
@@ -60,7 +63,7 @@ The web build requires its own Supabase project and a Vercel deployment. Do not 
 
 For local web development, use the same `.env.local` settings and run `npm run dev`. The anon key is meant to be exposed in a browser; never use or publish a Supabase service-role/secret key. Keep `.env.local` private and uncommitted. The database migration restricts journal rows to the signed-in owner. Cloud writes use version checks and merge concurrent edits where possible.
 
-The cloud journal includes embedded screenshot data. Keep image sizes modest; large screenshot collections increase sync time and cloud storage use. Existing desktop installations remain local-only until rebuilt with the same Supabase public settings.
+The cloud journal includes embedded screenshot data and the new goals, rules, risk settings, reading-list details, market ideas and mistake reminders. Keep image sizes modest; large screenshot collections increase sync time and cloud storage use. Reading files are stored in that browser/device's private local file database and are not included in cloud sync or `.bettertrades` backups; keep your original files and add them separately on each device. Existing desktop installations remain local-only until rebuilt with the same Supabase public settings.
 
 ### Everyday development
 

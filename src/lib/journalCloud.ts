@@ -15,6 +15,7 @@ const journalKeys = [
   "tj-trades",
   "tj-strategies",
   "tj-weekly-reviews",
+  "tj-learning-center",
   "tj-accounts",
   "tj-active-account",
   "tj-deleted-trade-ids",

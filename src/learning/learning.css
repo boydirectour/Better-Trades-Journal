@@ -1,0 +1,598 @@
+.learning-page {
+  display: grid;
+  gap: 12px;
+  width: 100%;
+  max-width: 1120px;
+  margin: 0 auto;
+}
+.learning-intro {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 18px 20px;
+  border-color: color-mix(in srgb, var(--accent) 28%, var(--line));
+  background:
+    linear-gradient(110deg, color-mix(in srgb, var(--accent-soft) 64%, var(--panel)), var(--panel) 70%);
+}
+.learning-intro > span {
+  display: grid;
+  flex: 0 0 38px;
+  width: 38px;
+  height: 38px;
+  place-items: center;
+  border-radius: 11px;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.learning-intro h2,
+.learning-form-heading h2 {
+  margin: 0 0 4px;
+  font: 600 15px Manrope, sans-serif;
+}
+.learning-intro p,
+.learning-form-heading p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.55;
+}
+.learning-summary,
+.learning-risk-summary {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+.learning-summary > div,
+.learning-risk-summary > div {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  min-width: 0;
+  padding: 15px;
+}
+.learning-summary strong {
+  font: 600 22px Manrope, sans-serif;
+}
+.learning-summary span,
+.learning-risk-summary > div > span {
+  color: var(--muted);
+  font-size: 10px;
+}
+.learning-form {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  padding: 18px;
+}
+.learning-form-heading {
+  display: grid;
+  gap: 2px;
+}
+.learning-form label,
+.learning-goal-controls label,
+.learning-book-status,
+.learning-idea label,
+.learning-mistake label {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 600;
+}
+.learning-form input,
+.learning-form textarea,
+.learning-form select,
+.learning-goal-controls input[type="number"],
+.learning-rule-row > input:not([type="checkbox"]),
+.learning-book input,
+.learning-book select,
+.learning-idea input,
+.learning-idea textarea,
+.learning-idea select,
+.learning-mistake input,
+.learning-mistake textarea,
+.learning-mistake select,
+.learning-rule-row input:not([type="checkbox"]) {
+  width: 100%;
+  min-width: 0;
+  min-height: 38px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--panel2);
+  color: var(--text);
+  font-size: 12px;
+}
+.learning-form textarea,
+.learning-idea textarea,
+.learning-mistake textarea {
+  min-height: 74px;
+  line-height: 1.5;
+  resize: vertical;
+}
+.learning-form input:focus,
+.learning-form textarea:focus,
+.learning-form select:focus,
+.learning-book input:focus,
+.learning-book select:focus,
+.learning-idea input:focus,
+.learning-idea textarea:focus,
+.learning-idea select:focus,
+.learning-mistake input:focus,
+.learning-mistake textarea:focus {
+  outline: 2px solid color-mix(in srgb, var(--accent) 65%, transparent);
+  outline-offset: 1px;
+}
+.learning-form-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+.learning-form-row:has(> label:nth-child(2):last-child) {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.learning-submit {
+  justify-self: start;
+  min-height: 38px;
+}
+.learning-empty {
+  display: grid;
+  justify-items: center;
+  gap: 7px;
+  padding: 30px 16px;
+  color: var(--accent);
+  text-align: center;
+}
+.learning-empty strong {
+  color: var(--text);
+  font-size: 13px;
+}
+.learning-empty p,
+.learning-muted {
+  margin: 0;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.5;
+}
+.learning-goal-list,
+.learning-book-list,
+.learning-idea-list,
+.learning-mistake-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 10px;
+}
+.learning-goal,
+.learning-book,
+.learning-idea,
+.learning-mistake {
+  display: grid;
+  gap: 13px;
+  min-width: 0;
+  padding: 16px;
+}
+.learning-card-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 0;
+}
+.learning-card-heading > div {
+  min-width: 0;
+}
+.learning-card-heading h3 {
+  margin: 6px 0 3px;
+  overflow-wrap: anywhere;
+  font: 600 14px Manrope, sans-serif;
+}
+.learning-card-heading p,
+.learning-mistake > p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.learning-card-heading .icon-btn {
+  flex: 0 0 34px;
+  width: 34px;
+  height: 34px;
+}
+.learning-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--muted);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.learning-status.done {
+  color: var(--good);
+}
+.learning-progress-meta {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  color: var(--muted);
+  font-size: 10px;
+}
+.learning-progress-meta strong {
+  color: var(--text);
+}
+.learning-progress {
+  height: 8px;
+  overflow: hidden;
+  border-radius: 99px;
+  background: var(--panel2);
+}
+.learning-progress > span {
+  display: block;
+  height: 100%;
+  min-width: 0;
+  border-radius: inherit;
+  background: var(--accent);
+  transition: width 0.2s ease;
+}
+.learning-progress > span.warning {
+  background: var(--bad);
+}
+.learning-goal-controls {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 80px auto;
+  align-items: end;
+  gap: 10px;
+}
+.learning-goal-controls input[type="range"] {
+  width: 100%;
+  accent-color: var(--accent);
+}
+.learning-goal-controls small {
+  align-self: center;
+  color: var(--muted);
+  font-size: 9px;
+}
+.learning-checkin {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 14px 16px;
+}
+.learning-checkin > div:first-child {
+  display: grid;
+  gap: 5px;
+}
+.learning-checkin > div > strong {
+  font-size: 12px;
+}
+.learning-checkin-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: min(52%, 420px);
+}
+.learning-checkin-actions .learning-progress {
+  flex: 1;
+}
+.learning-checkin-actions button {
+  height: 34px;
+  flex: 0 0 auto;
+}
+.learning-phase-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--panel2);
+}
+.learning-phase-tabs button {
+  min-height: 38px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 11px;
+}
+.learning-phase-tabs button.active {
+  background: var(--panel);
+  color: var(--text);
+  box-shadow: 0 1px 5px rgba(0, 0, 0, 0.08);
+}
+.learning-rule-card {
+  display: grid;
+  gap: 14px;
+  padding: 18px;
+}
+.learning-rule-list {
+  display: grid;
+  gap: 7px;
+}
+.learning-rule-row {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr) 36px;
+  align-items: center;
+  gap: 8px;
+}
+.learning-rule-row > input[type="checkbox"] {
+  width: 17px;
+  height: 17px;
+  accent-color: var(--accent);
+}
+.learning-rule-row > input:not([type="checkbox"]) {
+  min-height: 36px;
+}
+.learning-rule-row.checked > input:not([type="checkbox"]) {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+.learning-rule-row .icon-btn {
+  width: 34px;
+  height: 34px;
+}
+.learning-inline-form {
+  display: flex;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.learning-inline-form input {
+  flex: 1;
+  min-width: 0;
+  min-height: 38px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--panel2);
+  color: var(--text);
+}
+.learning-inline-form button {
+  flex: 0 0 auto;
+  height: 38px;
+}
+.learning-note,
+.learning-local-files {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 10px;
+  line-height: 1.5;
+}
+.learning-local-files {
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel2);
+}
+.learning-local-files svg {
+  flex: 0 0 auto;
+  color: var(--accent);
+}
+.learning-risk-summary > div > strong {
+  font: 600 20px Manrope, sans-serif;
+  overflow-wrap: anywhere;
+}
+.learning-risk-summary small {
+  color: var(--muted);
+  font-size: 9px;
+  line-height: 1.45;
+}
+.learning-risk-summary .learning-progress {
+  margin-top: 2px;
+}
+.text-button {
+  justify-self: start;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: var(--accent);
+  font-size: 10px;
+  font-weight: 700;
+}
+.risk-settings {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.risk-settings .learning-form-heading,
+.risk-settings > label:last-of-type {
+  grid-column: 1 / -1;
+}
+.risk-settings .learning-form-row {
+  grid-column: 1 / -1;
+}
+.learning-reminder {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 11px 13px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel2);
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.5;
+}
+.learning-reminder svg {
+  flex: 0 0 auto;
+  color: var(--good);
+}
+.learning-reminder-due {
+  border-color: color-mix(in srgb, var(--bad) 32%, var(--line));
+  color: var(--text);
+}
+.learning-reminder-due svg {
+  color: var(--bad);
+}
+.learning-book-status {
+  max-width: 240px;
+}
+.learning-file-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.learning-file-picker,
+.learning-download {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--panel2);
+  color: var(--text);
+  font-size: 10px;
+  text-decoration: none;
+  cursor: pointer;
+}
+.learning-file-picker input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+}
+.learning-file-picker:focus-within {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.learning-file-missing,
+.learning-file-actions small,
+.learning-muted {
+  color: var(--muted);
+  font-size: 9px;
+  overflow-wrap: anywhere;
+}
+.learning-feedback {
+  margin: 0;
+  color: var(--accent);
+  font-size: 10px;
+}
+.learning-idea > label,
+.learning-mistake > label {
+  display: grid;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 600;
+}
+.learning-suggestion {
+  padding: 12px;
+  border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--line));
+  border-radius: 10px;
+  background: var(--accent-soft);
+}
+.learning-suggestion strong {
+  color: var(--text);
+  font-size: 11px;
+}
+.learning-suggestion p {
+  margin: 6px 0;
+  color: var(--text);
+  font-size: 11px;
+  line-height: 1.5;
+}
+.learning-suggestion small {
+  color: var(--muted);
+  font-size: 9px;
+}
+.learning-suggestion-button {
+  align-self: end;
+  min-height: 38px;
+}
+.learning-mistake.reviewed {
+  opacity: 0.78;
+}
+.learning-mistake-footer {
+  display: flex;
+  align-items: end;
+  gap: 10px;
+}
+.learning-mistake-footer label {
+  flex: 1;
+}
+.learning-mistake-footer .icon-btn {
+  flex: 0 0 34px;
+  width: 34px;
+  height: 34px;
+}
+@media (max-width: 900px) {
+  .learning-goal-list,
+  .learning-book-list,
+  .learning-idea-list,
+  .learning-mistake-list {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 700px) {
+  .learning-intro,
+  .learning-form,
+  .learning-rule-card {
+    padding: 14px;
+  }
+  .learning-summary,
+  .learning-risk-summary {
+    gap: 7px;
+  }
+  .learning-summary > div,
+  .learning-risk-summary > div {
+    padding: 11px;
+  }
+  .learning-summary strong,
+  .learning-risk-summary > div > strong {
+    font-size: 16px;
+  }
+  .learning-form-row,
+  .learning-form-row:has(> label:nth-child(2):last-child),
+  .risk-settings {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .risk-settings .learning-form-heading,
+  .risk-settings > label:last-of-type,
+  .risk-settings .learning-form-row {
+    grid-column: auto;
+  }
+  .learning-goal-controls {
+    grid-template-columns: minmax(0, 1fr) 70px;
+  }
+  .learning-goal-controls small {
+    grid-column: 1 / -1;
+  }
+  .learning-checkin {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+  .learning-checkin-actions {
+    width: 100%;
+  }
+  .learning-phase-tabs {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .learning-phase-tabs button {
+    min-height: 35px;
+  }
+  .learning-inline-form {
+    flex-direction: column;
+  }
+  .learning-inline-form button {
+    justify-content: center;
+    width: 100%;
+  }
+  .learning-file-actions {
+    align-items: flex-start;
+  }
+  .learning-mistake-footer {
+    flex-wrap: wrap;
+  }
+}
