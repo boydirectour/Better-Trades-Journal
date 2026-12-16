@@ -2581,3 +2581,206 @@ body {
     grid-template-columns: repeat(2, 1fr);
   }
 }
+
+.trade-pages {
+  margin: 12px 0;
+  padding: 21px;
+}
+.trade-pages-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+  gap: 10px;
+}
+.trade-pages-list article,
+.trade-page-editor {
+  min-width: 0;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  background: var(--panel2);
+}
+.trade-pages-list h3 {
+  margin: 0 0 8px;
+  font-size: 13px;
+}
+.trade-pages-list p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.trade-pages-editor {
+  display: grid;
+  gap: 10px;
+}
+.trade-pages-editor-head,
+.trade-page-editor > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.trade-pages-editor-head > div {
+  display: grid;
+  gap: 3px;
+}
+.trade-pages-editor-head > div strong {
+  font-size: 12px;
+}
+.trade-pages-editor-head small {
+  color: var(--muted);
+  font-size: 10px;
+}
+.trade-pages-editor-head > button {
+  flex: 0 0 auto;
+  height: 34px;
+}
+.trade-page-editor {
+  display: grid;
+  gap: 10px;
+}
+.trade-page-editor > div {
+  align-items: end;
+}
+.trade-page-editor label {
+  display: grid;
+  flex: 1;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 10px;
+}
+.trade-page-editor textarea {
+  width: 100%;
+  min-height: 88px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--panel);
+  color: var(--text);
+  line-height: 1.5;
+  resize: vertical;
+}
+.trade-detail-grid .trade-notes,
+.trade-detail-grid .trade-rules {
+  min-width: 0;
+}
+@media (max-width: 700px) {
+  .calendar-toolbar {
+    display: grid;
+    grid-template-columns: 38px minmax(0, 1fr) 38px;
+    gap: 7px;
+    margin-bottom: 9px;
+  }
+  .calendar-toolbar h2 {
+    min-width: 0;
+    margin: 0;
+    text-align: center;
+    font-size: 15px;
+  }
+  .calendar-toolbar > span {
+    display: none;
+  }
+  .calendar-toolbar > div {
+    grid-column: 1 / -1;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    padding: 8px 2px 0;
+    border-top: 1px solid var(--line);
+  }
+  .calendar-toolbar > div strong {
+    font-size: 14px;
+  }
+  .large-calendar {
+    padding: 9px;
+    overflow: hidden;
+  }
+  .large-calendar .weekdays {
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 3px;
+  }
+  .large-calendar .weekdays span {
+    padding: 4px 0 6px;
+    font-size: 9px;
+  }
+  .large-calendar .with-weekly .weekdays span:last-child {
+    display: none;
+  }
+  .large-calendar .with-weekly .calendar-week {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+  }
+  .large-calendar .calendar-grid {
+    gap: 3px;
+  }
+  .large-calendar .calendar-grid > button,
+  .large-calendar .calendar-grid > span {
+    height: clamp(52px, 13vw, 68px);
+  }
+  .large-calendar .calendar-grid > button {
+    min-width: 0;
+    padding: 4px;
+    border-radius: 7px;
+  }
+  .large-calendar .calendar-grid button span {
+    min-width: 0;
+    font-size: 10px;
+  }
+  .large-calendar .calendar-grid button strong {
+    max-width: 100%;
+    overflow: hidden;
+    font-size: clamp(7px, 2.5vw, 10px);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .large-calendar .calendar-grid button small {
+    display: none;
+  }
+  .large-calendar .calendar-rule-warning {
+    top: 3px;
+    right: 3px;
+    width: 13px;
+    height: 13px;
+    font-size: 9px;
+  }
+  .large-calendar .week-summary {
+    min-height: 0;
+    display: grid;
+    grid-template-columns: auto auto minmax(0, 1fr);
+    align-items: center;
+    gap: 7px;
+    padding: 6px 8px;
+  }
+  .large-calendar .week-summary small,
+  .large-calendar .week-summary span {
+    font-size: 9px;
+  }
+  .large-calendar .week-summary strong {
+    margin: 0;
+    font-size: 11px;
+  }
+  .trade-detail-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .trade-inspector-hero {
+    gap: 10px;
+    padding: 16px;
+  }
+  .trade-inspector-hero h2 {
+    font-size: 22px;
+  }
+  .trade-inspector-hero > strong {
+    font-size: 22px;
+  }
+  .trade-pages,
+  .trade-notes,
+  .trade-rules,
+  .trade-gallery {
+    padding: 15px;
+  }
+  .trade-pages-editor-head {
+    align-items: flex-start;
+  }
+}

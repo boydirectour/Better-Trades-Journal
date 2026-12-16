@@ -112,6 +112,11 @@ type WeeklyReview = {
   goals: string;
   screenshots: string[];
 };
+type TradeNotePage = {
+  id: string;
+  title: string;
+  content: string;
+};
 type Trade = {
   id: string;
   kind?: "trade" | "no-trade";
@@ -128,6 +133,7 @@ type Trade = {
   followedRules: string[];
   emotion: string;
   notes: string;
+  pages?: TradeNotePage[];
   time?: string;
   screenshot?: string;
   screenshots?: string[];
@@ -2243,6 +2249,22 @@ function TradesView({
             )) ?? <p>No strategy rules available.</p>}
           </div>
         </section>
+        {selectedTrade.pages?.length ? (
+          <section className="card trade-pages">
+            <SectionTitle
+              title="Extra pages"
+              subtitle={`${selectedTrade.pages.length} custom ${selectedTrade.pages.length === 1 ? "page" : "pages"}`}
+            />
+            <div className="trade-pages-list">
+              {selectedTrade.pages.map((page) => (
+                <article key={page.id}>
+                  <h3>{page.title || "Untitled page"}</h3>
+                  <p>{page.content || "No content yet."}</p>
+                </article>
+              ))}
+            </div>
+          </section>
+        ) : null}
         <section className="card trade-gallery">
           <SectionTitle
             title="Chart review"
@@ -3609,6 +3631,7 @@ function TradeModal({
       strategyId: trade?.strategyId ?? strategies[0]?.id ?? "",
       emotion: trade?.emotion ?? "Focused",
       notes: trade?.notes ?? "<ul><li><br></li></ul>",
+      pages: trade?.pages ?? [],
       followedRules: trade?.followedRules ?? ([] as string[]),
       screenshots:
         trade?.screenshots ?? (trade?.screenshot ? [trade.screenshot] : []),
@@ -3656,6 +3679,7 @@ function TradeModal({
           strategyId: f.isNoTradeDay ? "" : f.strategyId,
           emotion: f.isNoTradeDay ? "Focused" : f.emotion,
           notes: notesHtmlRef.current,
+          pages: f.pages,
           followedRules: f.isNoTradeDay ? [] : f.followedRules,
           screenshots: f.screenshots.length ? f.screenshots : undefined,
           screenshot: f.screenshots[0] || undefined,
@@ -4038,6 +4062,81 @@ function TradeModal({
               }}
             />
           </div>
+          <section className="trade-pages-editor">
+            <div className="trade-pages-editor-head">
+              <div>
+                <strong>Extra pages</strong>
+                <small>Add titled notes for plans, reviews, or follow-ups.</small>
+              </div>
+              <button
+                type="button"
+                className="secondary"
+                onClick={() =>
+                  update("pages", [
+                    ...f.pages,
+                    { id: uid(), title: `Page ${f.pages.length + 1}`, content: "" },
+                  ])
+                }
+              >
+                <Plus size={14} /> Add page
+              </button>
+            </div>
+            {f.pages.map((page, index) => (
+              <div className="trade-page-editor" key={page.id}>
+                <div>
+                  <label>
+                    Page title
+                    <input
+                      value={page.title}
+                      placeholder={`Page ${index + 1}`}
+                      onChange={(event) =>
+                        update(
+                          "pages",
+                          f.pages.map((item) =>
+                            item.id === page.id
+                              ? { ...item, title: event.target.value }
+                              : item,
+                          ),
+                        )
+                      }
+                    />
+                  </label>
+                  <button
+                    type="button"
+                    className="ghost-danger"
+                    title={`Remove ${page.title || `page ${index + 1}`}`}
+                    aria-label={`Remove ${page.title || `page ${index + 1}`}`}
+                    onClick={() =>
+                      update(
+                        "pages",
+                        f.pages.filter((item) => item.id !== page.id),
+                      )
+                    }
+                  >
+                    <Trash2 size={15} />
+                  </button>
+                </div>
+                <label>
+                  Page notes
+                  <textarea
+                    value={page.content}
+                    placeholder="Write additional details for this trade..."
+                    rows={4}
+                    onChange={(event) =>
+                      update(
+                        "pages",
+                        f.pages.map((item) =>
+                          item.id === page.id
+                            ? { ...item, content: event.target.value }
+                            : item,
+                        ),
+                      )
+                    }
+                  />
+                </label>
+              </div>
+            ))}
+          </section>
           <div
             className={`screenshot-drop ${f.screenshots.length ? "has-images" : ""}`}
             tabIndex={0}

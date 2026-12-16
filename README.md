@@ -6,6 +6,7 @@ DIRRTRADES is a trading journal by Eleventrades. The Tauri desktop app supports 
 
 - P&L dashboard, Monday-first calendars, weekly totals and trade-time analytics
 - Full trade inspection, strategies, rules, psychology and automated mistake reviews
+- Add titled note pages to each trade for plans, follow-ups or extra journaling
 - Weekly improvement journals with guided prompts and screenshots
 - Up to six embedded screenshots per trade or weekly review
 - Themes, UI sizing, EST/local-time selection and fullscreen mode
@@ -83,7 +84,7 @@ The portable executable is written to `src-tauri/target/release/bettertrades.exe
 
 - `src/` — React interface, analytics, authentication and journal workflows
 - `supabase/migrations/` — owner-scoped cloud schema and sync procedure
-- `src/assets/` — BETTERTRADES visual assets
+- `src/assets/` — DIRRTRADES visual assets
 - `src-tauri/src/` — Rust desktop and backup commands
 - `src-tauri/capabilities/` — least-privilege native permissions
 - `src-tauri/icons/` — Windows/application bundle icons
