@@ -132,4 +132,4 @@ The shared export is `%APPDATA%\MetaQuotes\Terminal\Common\Files\BETTERTRADES\cl
 
 The desktop application can be used without an account or cloud connection; its operational journal data uses `%LOCALAPPDATA%\bettertrades\data`. Optional web/desktop cloud sync requires sign-in and stores a per-user journal snapshot in Supabase behind row-level security. Backups are gzip-compressed into one `.bettertrades` file containing settings, trades, strategies, notes, weekly reviews and embedded photos. Compression prevents loose photo files but is not encryption; someone with application-level tooling and access to the backup could theoretically decode it.
 
-Version 1.0.8.
+Version 1.0.9.

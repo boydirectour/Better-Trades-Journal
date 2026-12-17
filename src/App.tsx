@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   Bold,
   AlertTriangle,
@@ -2286,11 +2293,13 @@ function CalendarView({
 function ConfirmDialog({
   title,
   message,
+  confirmLabel = "Delete",
   onCancel,
   onConfirm,
 }: {
   title: string;
   message: string;
+  confirmLabel?: string;
   onCancel: () => void;
   onConfirm: () => void;
 }) {
@@ -2310,7 +2319,7 @@ function ConfirmDialog({
             Cancel
           </button>
           <button className="danger-button" onClick={onConfirm}>
-            Delete
+            {confirmLabel}
           </button>
         </div>
       </div>
@@ -3896,12 +3905,13 @@ function TradeModal({
             (f.direction === "Long" ? 1 : -1) *
             +f.quantity -
           +f.fees,
-    update = (key: string, value: unknown) =>
+    update = (key: string, value: unknown) => {
       setF((previous) => ({
         ...previous,
         notes: notesHtmlRef.current,
         [key]: value,
-      })),
+      }));
+    },
     submit = () => {
       if (
         f.isNoTradeDay ||
@@ -3937,9 +3947,25 @@ function TradeModal({
     };
   const notesRef = useRef<HTMLDivElement>(null);
   const notesHtmlRef = useRef(f.notes);
+  const initialFormRef = useRef(f);
   const imageInputRef = useRef<HTMLInputElement>(null);
   const [viewerImage, setViewerImage] = useState<string | null>(null);
   const [showTextSizes, setShowTextSizes] = useState(false);
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
+  useLayoutEffect(() => {
+    if (notesRef.current) {
+      notesRef.current.innerHTML = notesHtmlRef.current;
+    }
+  }, []);
+  const requestClose = () => {
+    if (
+      JSON.stringify(f) !== JSON.stringify(initialFormRef.current) ||
+      notesHtmlRef.current !== initialFormRef.current.notes
+    ) {
+      setConfirmDiscard(true);
+    }
+    else onClose();
+  };
   const imageToLocalData = (file: File) =>
     new Promise<string>((resolve, reject) => {
       const reader = new FileReader();
@@ -3993,7 +4019,7 @@ function TradeModal({
   return (
     <div
       className="modal-backdrop"
-      onMouseDown={(e) => e.target === e.currentTarget && onClose()}
+      onMouseDown={(e) => e.target === e.currentTarget && requestClose()}
     >
       <div className="modal">
         <div className="modal-head">
@@ -4009,7 +4035,7 @@ function TradeModal({
                   : "Journal a trade"}
             </h2>
           </div>
-          <button className="icon-btn" onClick={onClose}>
+          <button className="icon-btn" onClick={requestClose}>
             <X size={18} />
           </button>
         </div>
@@ -4306,7 +4332,6 @@ function TradeModal({
               suppressContentEditableWarning
               aria-label="Notes"
               data-placeholder="What did you see, feel, and learn?"
-              dangerouslySetInnerHTML={{ __html: f.notes }}
               onInput={(e) => {
                 notesHtmlRef.current = e.currentTarget.innerHTML;
               }}
@@ -4450,7 +4475,7 @@ function TradeModal({
         <div className="modal-footer">
           <span>Stored locally on this device</span>
           <div>
-            <button className="secondary" onClick={onClose}>
+            <button className="secondary" onClick={requestClose}>
               Cancel
             </button>
             <button className="primary" onClick={submit}>
@@ -4479,6 +4504,15 @@ function TradeModal({
           </button>
           <img src={viewerImage} alt="Trade screenshot full view" />
         </div>
+      )}
+      {confirmDiscard && (
+        <ConfirmDialog
+          title="Discard unsaved trade changes?"
+          message="Your notes and other edits have not been saved. Discard them?"
+          confirmLabel="Discard"
+          onCancel={() => setConfirmDiscard(false)}
+          onConfirm={onClose}
+        />
       )}
     </div>
   );

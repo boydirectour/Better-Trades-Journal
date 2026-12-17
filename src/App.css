@@ -68,7 +68,7 @@ body {
 }
 .app-shell {
   display: grid;
-  grid-template-columns: 220px 1fr;
+  grid-template-columns: 220px minmax(0, 1fr);
   min-height: 100vh;
   zoom: var(--ui-scale);
   width: calc(100% / var(--ui-scale));
@@ -250,6 +250,7 @@ main {
   grid-column: 2;
   padding: 0 30px 45px;
   width: 100%;
+  min-width: 0;
   margin: 0;
 }
 header {
@@ -268,11 +269,13 @@ header h1 {
 .header-actions {
   display: flex;
   gap: 9px;
+  flex: 0 0 auto;
 }
 .header-title {
   display: flex;
   align-items: center;
   gap: 13px;
+  min-width: 0;
 }
 .sidebar-toggle {
   background: transparent;
@@ -324,11 +327,12 @@ header h1 {
 }
 .metrics {
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 10px;
   margin-bottom: 10px;
 }
 .metric {
+  min-width: 0;
   padding: 17px 18px;
 }
 .metric-label {
@@ -355,7 +359,7 @@ header h1 {
 }
 .overview-grid {
   display: grid;
-  grid-template-columns: 1.25fr 0.75fr;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 0.75fr);
   gap: 10px;
 }
 .calendar-card,
@@ -363,6 +367,9 @@ header h1 {
 .recent,
 .discipline {
   padding: 18px;
+}
+.chart-card {
+  min-width: 0;
 }
 .section-title {
   display: flex;
@@ -1468,6 +1475,9 @@ main {
 }
 .sidebar-collapsed main {
   grid-column: 2;
+}
+.app-shell.sidebar-collapsed {
+  grid-template-columns: 72px minmax(0, 1fr);
 }
 
 /* Styled dropdowns */
@@ -2719,12 +2729,17 @@ body {
   color: white;
   background: rgba(0, 0, 0, 0.72);
 }
+@media (max-width: 1400px) {
+  .metrics {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
 @media (max-width: 1150px) {
   main {
     padding-inline: 22px;
   }
   .metrics {
-    grid-template-columns: repeat(2, 1fr);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
